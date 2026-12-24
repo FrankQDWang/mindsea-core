@@ -169,7 +169,28 @@ namespace Mindsea
             return cost;
         }
 
-        public bool Finished { get { return Tick >= Laws.MatchTicks || HP[0] <= 0 || HP[1] <= 0; } }
+        public bool Finished { get { return Tick >= Laws.MatchTicks || HP[0] <= 0 || HP[1] <= 0 || VeinHeld[0] >= Laws.VeinHold || VeinHeld[1] >= Laws.VeinHold; } }
+
+        /// <summary>Seconds each side has been the only pilot inside the vein.</summary>
+        public readonly float[] VeinHeld = new float[2];
+
+        /// <summary>The side ahead, or -1: a fallen pilot loses, then a held vein wins, then more life, then more time in the vein.</summary>
+        public int Leader
+        {
+            get
+            {
+                if (HP[0] > 0 && HP[1] > 0)
+                {
+                    if (VeinHeld[0] >= Laws.VeinHold) return 0;
+                    if (VeinHeld[1] >= Laws.VeinHold) return 1;
+                }
+                float lead = HP[0] - HP[1];
+                return Math.Abs(lead) > .01f ? lead > 0 ? 0 : 1 : -1;
+            }
+        }
+
+        bool InVein(int side) { return (B[side].P - Laws.Vein).LengthSquared() <= Laws.VeinRadius * Laws.VeinRadius; }
+
 
         public void Step(InputFrame a, InputFrame b)
         {
@@ -183,6 +204,12 @@ namespace Mindsea
             Act(0, a);
             Act(1, b);
             Sweep();
+            if (Laws.VeinRadius > 0 && InVein(0) != InVein(1))
+            {
+                int holder = InVein(0) ? 0 : 1;
+                VeinHeld[holder] += Dt;
+                Qi[holder] = Math.Min(Laws.Qi, Qi[holder] + Laws.VeinQi * Dt);
+            }
             Tick++;
         }
 
@@ -244,6 +271,7 @@ namespace Mindsea
                 Aim = Direction(frame.Aim), Foe = other.P - carrier.P, Drift = other.Velocity, Visible = see,
                 Held = frame.Held && focused, Alt = frame.Alt && focused, Time = Tick * Dt,
                 Stick = Cap(frame.Move, 1), Qi = Qi[side] / Laws.Qi,
+                    Vein = Laws.Vein - carrier.P,
             };
         }
 

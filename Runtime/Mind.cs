@@ -19,6 +19,7 @@ namespace Mindsea {
         public Sample Echo;
         public V Stick;     // mindsea/2: the player's movement stick, world space, length <= 1
         public float Qi;    // mindsea/2: own qi left, 0 to 1
+        public V Vein;      // mindsea/2: from here to the spirit vein
     }
     public sealed class Mind {
         enum Op { num,plus,minus,mul,ratio,len,dot,lt,both,either,not,add,sub,scale,unit,cross,select }
@@ -26,8 +27,8 @@ namespace Mindsea {
             "s","sss","sss","sss","sss","sv","svv","bss","bbb","bbb","bb",
             "vvv","vvv","vvs","vv","vvv","vbvv"
         };
-        static readonly string[] Inputs="home vel pilot aim up zero foe drift visible held alt time r0 r1 incoming offset relative radius age stick qi".Split(' ');
-        const int N=21, InputsV1=19;
+        static readonly string[] Inputs="home vel pilot aim up zero foe drift visible held alt time r0 r1 incoming offset relative radius age stick qi vein".Split(' ');
+        const int N=22, InputsV1=19;
         struct Node { public Op Op; public int A,B,C; public float Literal; }
         readonly Node[] nodes=new Node[32];
         readonly V[] val=new V[N+32];
@@ -106,7 +107,7 @@ namespace Mindsea {
             nodes[count++]=node;
         }
         static string Kind(char type){return type=='v'?"向量":type=='s'?"数值":"布尔";}
-        void Declare(Dictionary<string,int> names,int i){names.Add(Inputs[i],i);types[i]="vvvvvvvvbbbsvvbvvssvs"[i];}
+        void Declare(Dictionary<string,int> names,int i){names.Add(Inputs[i],i);types[i]="vvvvvvvvbbbsvvbvvssvsv"[i];}
         int Ref(Dictionary<string,int> names,string key,char expected,string place){
             int id;
             if(!names.TryGetValue(key,out id))
@@ -129,7 +130,7 @@ namespace Mindsea {
             Sample e=v.Echo.Valid?v.Echo:default(Sample);
             val[14]=Bool(e.Valid);val[15]=e.Offset;val[16]=e.Relative;
             val[17]=Scalar(e.Radius);val[18]=Scalar(e.Age);
-            val[19]=v.Stick;val[20]=Scalar(v.Qi);
+            val[19]=v.Stick;val[20]=Scalar(v.Qi);val[21]=v.Vein;
             for(int i=0;i<count;i++){
                 var n=nodes[i]; V a=val[n.A],b=val[n.B],c=val[n.C],r;
                 switch(n.Op){

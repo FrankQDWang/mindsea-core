@@ -56,6 +56,9 @@ namespace Mindsea
         // Spell: a ball of condensed qi that bursts. The burst fades to nothing at BurstRange.
         public float SpellCost = 360, SpellGap = 8, SpellLife = 4, SpellMass = .5f, SpellRadius = .25f;
         public float BurstRange = 3, BurstSpeed = 12, BurstDamage = 8;
+        // Spirit vein, on trial: a pilot alone inside it gains qi faster and wins after holding it for VeinHold seconds.
+        public V Vein = new V(0, 2.5f, 0);
+        public float VeinRadius = 0, VeinHold = 60, VeinQi = 0;
         // Talisman: one free push each time its condition holds. Speeds are the largest change per push.
         public int TalismanUses = 3;
         public float TalismanGap = 3, TalismanPilotPush = 8, TalismanCarrierPush = 15;
