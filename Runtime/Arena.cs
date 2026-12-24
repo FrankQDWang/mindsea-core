@@ -64,6 +64,8 @@ namespace Mindsea
         public int ImpactCount;
         public readonly WorldEvent[] Events = new WorldEvent[8];
         public int EventCount;
+        /// <summary>The first tick at which each side may cast again.</summary>
+        public readonly int[] SpellReadyAt = new int[2];
 
         // Diagnostics. Techniques cannot read any of these.
         public readonly Sample[] Echo = new Sample[2];
@@ -268,7 +270,7 @@ namespace Mindsea
                 return;
             }
             V aim = Direction(frame.Aim);
-            if (!pressed || aim == V.Zero || Qi[side] < Laws.SpellCost) return;
+            if (!pressed || aim == V.Zero || Tick < SpellReadyAt[side] || Qi[side] < Laws.SpellCost) return;
             Qi[side] -= Laws.SpellCost;
             V room = Laws.Half - new V(ball.Radius);
             ball.P = V.Clamp(B[side].P + aim, Laws.Center - room, Laws.Center + room);
@@ -276,6 +278,7 @@ namespace Mindsea
             B[k] = ball;
             minds[k].Reset();
             request[k] = V.Zero;
+            SpellReadyAt[side] = Tick + (int)(Laws.SpellGap / Dt + .5f);
             spellEnds[side] = Tick + (int)(Laws.SpellLife / Dt + .5f);
             Tell(EventKind.Cast, side, k, 0, ball.P, aim, 0);
         }

@@ -65,6 +65,12 @@ static class ArenaTests
         Test(w.B[4] != null, "holding the key does not recast");
         w.Step(cast, default);
         Test(w.B[4] == null && Happened(w, EventKind.Burst), "a spell bursts when its time is up");
+        w.Step(default, default);
+        w.Step(cast, default);
+        Test(w.B[4] == null, "a second spell has to wait");
+        while (w.Tick < w.SpellReadyAt[0]) w.Step(default, default);
+        w.Step(cast, default);
+        Test(w.B[4] != null, "a second spell can be cast after the gap");
 
         w = Magic(Still);
         w.Step(cast, default);
@@ -119,8 +125,8 @@ static class ArenaTests
         Run(w, 240, new InputFrame { Move = V.UnitX });
         Test(Math.Abs(w.B[0].Velocity.Length() - L.PilotSpeed) < .3f || w.B[0].P.X > 15, "pilot reaches full speed");
         Run(w, 180, new InputFrame { Move = -V.UnitX });
-        Run(w, 150, default);
-        Test(w.B[0].Velocity.Length() < .1f, "pilot stops when the stick is released");
+        Run(w, (int)(5 / L.PilotDrag * 60), default);
+        Test(w.B[0].Velocity.Length() < .01f * L.PilotSpeed, "pilot stops when the stick is released");
 
         w = World();
         Run(w, 300, new InputFrame { Move = -V.UnitY });

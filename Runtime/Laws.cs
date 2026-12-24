@@ -54,8 +54,8 @@ namespace Mindsea
         public float DamageThreshold = 24, DamageScale = .12f;
 
         // Spell: a ball of condensed qi that bursts. The burst fades to nothing at BurstRange.
-        public float SpellCost = 120, SpellLife = 4, SpellMass = .5f, SpellRadius = .25f;
-        public float BurstRange = 3, BurstSpeed = 12, BurstDamage = 12;
+        public float SpellCost = 360, SpellGap = 8, SpellLife = 4, SpellMass = .5f, SpellRadius = .25f;
+        public float BurstRange = 3, BurstSpeed = 12, BurstDamage = 8;
         // Talisman: one free push each time its condition holds. Speeds are the largest change per push.
         public int TalismanUses = 3;
         public float TalismanGap = 3, TalismanPilotPush = 8, TalismanCarrierPush = 15;
@@ -72,16 +72,20 @@ namespace Mindsea
 
         /// <summary>
         /// Draft laws for the playable arena, still under discussion. The floor is y = 0.
-        /// Drag makes 18 m/s² settle at 8 m/s, so a pilot stops when the player lets go.
+        /// Drag makes 10 m/s² settle at 7 m/s, so a pilot stops when the player lets go.
+        /// Qi refills in 13.5 s. The numbers were chosen so that starter fights end within three minutes.
         /// </summary>
         public static readonly Laws Draft02 = new Laws
         {
-            Version = "0.2-draft",
+            Version = "0.2-draft.3",
             Center = new V(0, 9, 0), Half = new V(18, 9, 18),
             Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
             MatchTicks = 180 * 60,
-            PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1, PilotDrag = 2.25f,
-            QiRegen = 60, QiRate = 300, Sense = 120,
+            PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1,
+            PilotSpeed = 7, PilotAcceleration = 10, PilotDrag = 10f / 7,
+            Qi = 2700, QiRegen = 200, QiRate = 600,
+            Force = 200, ScanRange = 4, DamageThreshold = 8, DamageScale = .14f,
+            Sense = 120,
         };
 
         // Matches the stage model: pillars stand half a step off the axes, and some are broken.

@@ -8,7 +8,7 @@ namespace Mindsea
     /// </summary>
     public static class AgentPilot
     {
-        const float SpareQi = .5f;
+        const float SpareQi = .3f;
 
         public static InputFrame Read(Arena w, int side)
         {
@@ -18,7 +18,7 @@ namespace Mindsea
             {
                 Aim = foe.LengthSquared() < 1e-8f ? V.UnitZ : V.Normalize(foe),
                 Held = true,
-                Cast = spell >= 0 && w.B[spell] == null && w.Qi[side] >= w.Laws.SpellCost + SpareQi * w.Laws.Qi
+                Cast = spell >= 0 && w.B[spell] == null && w.Tick >= w.SpellReadyAt[side] && w.Qi[side] >= w.Laws.SpellCost + SpareQi * w.Laws.Qi
                     && foe.LengthSquared() <= w.Laws.SightRange * w.Laws.SightRange,
             };
         }

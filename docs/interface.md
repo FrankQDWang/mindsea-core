@@ -11,12 +11,18 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | 读取 | 含义 |
 | --- | --- |
 | `world.B[i]` | 物体：`P` 位置、`Velocity`、`Radius`、`HalfHeight`、`Material`。下标 = 所属方 + 2 × 槽位，0 和 1 是修士，槽位 1 起是兵器。没有兵器的槽位是 `null` |
+| `world.WeaponSlots` | 兵器槽位数。兵器下标不会超过 `1 + 2 × WeaponSlots` |
+| `world.SpellIndex(side)` | 该方灵团的下标，没带法术为 -1。灵团未凝聚时 `world.B[下标]` 为 `null`，战斗中会出现和消失 |
+| `world.SpellReadyAt[side]` | 从哪一个 `Tick` 起可以再次施法 |
 | `world.HP[side]` `world.Qi[side]` | 生命、灵力 |
 | `world.MoveCommand[side]` | 本步的移动指令，用来选动作 |
-| `world.Impacts[0..ImpactCount]` | 本步的接触，用来触发特效和受击动作。`Other` 为 -1 表示墙或石柱 |
+| `world.Impacts[0..ImpactCount]` | 本步的接触，用来触发特效和受击动作。`Other` 为 -1 表示墙或石柱。灵团炸伤修士时 `Speed` 为 0，`Other` 是灵团下标 |
+| `world.Events[0..EventCount]` | 本步事件：`Cast` 凝聚、`Burst` 炸开、`Talisman` 符咒触发。含所属方 `Side`、物体 `Body`、符咒序号 `Index`（从 0 起）、位置 `Point`、方向 `Direction`、强度 `Strength`（m/s） |
 | `world.Laws` | 场地尺寸、石柱、上限 |
 
-`InputFrame`：`Aim` 瞄准方向，`Move` 移动（世界坐标，长度不超过 1），`Held` 和 `Alt` 主副键，`Focus` 把按键只发给某个兵器槽位。
+`InputFrame`：`Aim` 瞄准方向，`Move` 移动（世界坐标，长度不超过 1），`Held` 和 `Alt` 主副键，`Focus` 把按键只发给某个兵器槽位。`Cast` 是施法键的按住状态，引擎自己判断按下的瞬间。
+
+`AgentPilot.Read(world, side)` 返回 Agent 的 `InputFrame`：瞄准对手、按住主键、灵力充足时施法。
 
 坐标与 Unity 一致：左手系，+Y 向上，单位米，地面 y = 0。修士的 `P` 在身体中心，脚底在 `P.Y - Radius - HalfHeight`。
 
@@ -29,3 +35,10 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 ## 功法文件
 
 一套配置是一个文件夹：`1.light.mind`、`2.heavy.mind`、`body.mind`，数字是槽位，中间是材质。`mindsea/2` 比 `mindsea/1` 多两个输入：`stick`（玩家的移动指令）和 `qi`（剩余灵力比例，0 到 1）。
+
+可选的还有：
+
+- `spell.mind`：灵团怎么飞，写法和兵器相同。
+- `talisman1.<目标>.mind`、`talisman2.<目标>.mind`：目标是 `self`、`spell` 或兵器槽位数字。用 `mindsea/3` 编写，最后两行是 `when 布尔名` 和 `push 向量名`。
+
+兵器槽位必须从 1 开始连续编号。
