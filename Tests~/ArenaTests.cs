@@ -40,8 +40,8 @@ static class ArenaTests
         Run(w, 240, new InputFrame { Move = V.UnitX });
         Test(Math.Abs(w.B[0].Velocity.Length() - L.PilotSpeed) < .3f || w.B[0].P.X > 15, "pilot reaches full speed");
         Run(w, 180, new InputFrame { Move = -V.UnitX });
-        Run(w, 150, default);
-        Test(w.B[0].Velocity.Length() < .1f, "pilot stops when the stick is released");
+        Run(w, (int)(5 / L.PilotDrag * 60), default);
+        Test(w.B[0].Velocity.Length() < .01f * L.PilotSpeed, "pilot stops when the stick is released");
 
         w = World();
         Run(w, 300, new InputFrame { Move = -V.UnitY });

@@ -65,16 +65,19 @@ namespace Mindsea
 
         /// <summary>
         /// Draft laws for the playable arena, still under discussion. The floor is y = 0.
-        /// Drag makes 18 m/s² settle at 8 m/s, so a pilot stops when the player lets go.
+        /// Drag makes 10 m/s² settle at 7 m/s, so a pilot stops when the player lets go.
+        /// Qi refills in 13.5 s. The numbers were chosen so that starter fights end within three minutes.
         /// </summary>
         public static readonly Laws Draft02 = new Laws
         {
-            Version = "0.2-draft",
+            Version = "0.2-draft.2",
             Center = new V(0, 9, 0), Half = new V(18, 9, 18),
             Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
             MatchTicks = 180 * 60,
-            PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1, PilotDrag = 2.25f,
-            QiRegen = 60, QiRate = 300,
+            PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1,
+            PilotSpeed = 7, PilotAcceleration = 10, PilotDrag = 10f / 7,
+            Qi = 2700, QiRegen = 200, QiRate = 600,
+            Force = 200, ScanRange = 4, DamageThreshold = 8, DamageScale = .14f,
         };
 
         // Matches the stage model: pillars stand half a step off the axes, and some are broken.
