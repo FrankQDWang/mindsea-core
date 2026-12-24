@@ -1,0 +1,25 @@
+mindsea/1
+distance len foe
+factor num 0.75
+offsetstep num 7.33
+rate num 30
+tick mul time rate
+base plus tick offsetstep
+threshold mul distance factor
+power minus base threshold
+back sub zero aim
+active lt threshold base
+raw scale back power
+boost select active raw zero
+one num 1
+high lt one power
+drive select high back boost
+right cross up aim
+amount num 0.145
+tilt scale right amount
+opening add drive tilt
+returning sub drive tilt
+run select held opening returning
+travel select held right back
+move select alt travel run
+push move

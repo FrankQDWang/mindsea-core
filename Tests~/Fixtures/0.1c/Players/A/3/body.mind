@@ -1,0 +1,25 @@
+mindsea/1
+first num 0.01
+begin lt time first
+origin select begin foe r0
+save0 origin
+distance len origin
+base num 9.47
+extra minus distance base
+speed num 40
+delay ratio extra speed
+early lt time delay
+right cross up aim
+kick num 0.16
+shift scale right kick
+diagonal sub shift aim
+back sub zero aim
+cut num 0.25
+lateral lt time cut
+steer select lateral diagonal back
+thrust select early shift steer
+late num 0.70
+rush lt time late
+escape add right up
+move select rush thrust escape
+push move

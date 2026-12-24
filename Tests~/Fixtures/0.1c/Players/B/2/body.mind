@@ -1,0 +1,18 @@
+mindsea/1
+right cross up aim
+back sub zero aim
+out num 0.40
+inward num -0.28
+lean scale right out
+counter scale right inward
+tilt select held lean counter
+run add back tilt
+distance len foe
+edge num 13.7
+far lt edge distance
+blind not visible
+space either far blind
+turn both alt space
+flank select held up right
+move select turn flank run
+push move

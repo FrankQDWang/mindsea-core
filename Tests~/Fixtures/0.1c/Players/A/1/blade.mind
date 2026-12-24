@@ -1,0 +1,36 @@
+mindsea/1
+tick num 0.033333333
+motion select visible drift r1
+diff sub motion vel
+step scale diff tick
+guess add r0 step
+gap select visible foe guess
+save0 gap
+save1 motion
+ray unit gap
+along dot diff ray
+axis scale ray along
+slip sub diff axis
+leadtime num 1.4
+lead scale slip leadtime
+range len gap
+pad num 2.3
+reach plus range pad
+base scale ray reach
+course add base lead
+right cross up aim
+flare num 0.39
+shift scale right flare
+open add aim shift
+heading select held open course
+maxforce num 100
+dir unit heading
+full scale dir maxforce
+cruise num 37
+speed len vel
+fast lt cruise speed
+gain num 140
+rate ratio gain reach
+turn scale slip rate
+force select fast turn full
+push force

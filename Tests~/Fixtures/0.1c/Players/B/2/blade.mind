@@ -1,0 +1,29 @@
+mindsea/1
+axis unit foe
+change sub drift r0
+save0 drift
+lead num 0.72
+extra scale change lead
+future add drift extra
+motion sub vel future
+closing dot motion axis
+parallel scale axis closing
+correction sub parallel motion
+rate num 30
+steer scale correction rate
+cruise num 36.48
+forward dot vel axis
+missing minus cruise forward
+demand mul missing rate
+limit num 100
+boost lt limit demand
+distance len foe
+last num 4.1
+finish lt distance last
+sprint either boost finish
+full scale axis limit
+trim scale axis demand
+drive select sprint full trim
+force add drive steer
+request select visible force zero
+push request

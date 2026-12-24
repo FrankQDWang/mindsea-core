@@ -1,0 +1,93 @@
+using V = System.Numerics.Vector3;
+
+namespace Mindsea
+{
+    /// <summary>An upright stone column. Immovable, and blocks everything.</summary>
+    public readonly struct Pillar
+    {
+        public readonly V Foot;
+        public readonly float Radius, Height;
+        public Pillar(V foot, float radius, float height) { Foot = foot; Radius = radius; Height = height; }
+    }
+
+    /// <summary>What a weapon is made of. Its behaviour comes from the technique written on it.</summary>
+    public sealed class Material
+    {
+        public readonly string Id;
+        public readonly float Mass, Radius;
+        Material(string id, float mass, float radius) { Id = id; Mass = mass; Radius = radius; }
+
+        public static readonly Material LightSword = new Material("light", 1, .12f);
+        public static readonly Material HeavySword = new Material("heavy", 4, .20f);
+        public static readonly Material Stone = new Material("stone", 4, .30f);
+
+        public static Material Find(string id)
+        {
+            foreach (var m in new[] { LightSword, HeavySword, Stone }) if (m.Id == id) return m;
+            throw new System.FormatException("Unknown weapon material: " + id);
+        }
+    }
+
+    /// <summary>
+    /// Every number the world runs on. A battle is reproducible only together with its laws, so
+    /// change a published set by adding a new one with a new Version.
+    /// </summary>
+    public sealed class Laws
+    {
+        public string Version;
+
+        public V Center, Half;              // the arena is a closed box
+        public Pillar[] Pillars = new Pillar[0];
+        public int MatchTicks;
+
+        public float PilotRadius, PilotHalfHeight;  // half height of the capsule's straight part
+        public float PilotDrag;             // 1/s
+        public float PilotWallBounce;       // 1 + restitution
+        public float QiRegen;               // per second
+        public float QiRate;                // most qi that can be moved in one second
+
+        public float PilotMass = 80, PilotSpeed = 8, PilotAcceleration = 18;
+        public float Life = 100, Qi = 900, Sense = 72;
+        public float Force = 100, CarrierSpeed = 40;
+        public float LinkRange = 24, SightRange = 20, ScanRange = 6;
+        public float WallBounce = 1.6f, HitBounce = 1.55f;
+        public float DamageThreshold = 24, DamageScale = .12f;
+
+        /// <summary>The published 0.1c experiment. Kept so that its recorded matches can be replayed.</summary>
+        public static readonly Laws V01c = new Laws
+        {
+            Version = "0.1c",
+            Center = new V(0, 0, 5), Half = new V(18),
+            MatchTicks = 300,
+            PilotRadius = .46f, PilotHalfHeight = 0, PilotWallBounce = 1.6f,
+            QiRate = float.PositiveInfinity,
+        };
+
+        /// <summary>
+        /// Draft laws for the playable arena, still under discussion. The floor is y = 0.
+        /// Drag makes 18 m/s² settle at 8 m/s, so a pilot stops when the player lets go.
+        /// </summary>
+        public static readonly Laws Draft02 = new Laws
+        {
+            Version = "0.2-draft",
+            Center = new V(0, 9, 0), Half = new V(18, 9, 18),
+            Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
+            MatchTicks = 180 * 60,
+            PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1, PilotDrag = 2.25f,
+            QiRegen = 60, QiRate = 300,
+        };
+
+        // Matches the stage model: pillars stand half a step off the axes, and some are broken.
+        static Pillar[] Ring(int count, float distance, float radius, float height, float brokenHeight, params int[] broken)
+        {
+            var pillars = new Pillar[count];
+            for (int i = 0; i < count; i++)
+            {
+                double a = 2 * System.Math.PI * (i + .5) / count;
+                var foot = new V(-distance * (float)System.Math.Cos(a), 0, -distance * (float)System.Math.Sin(a));
+                pillars[i] = new Pillar(foot, radius, System.Array.IndexOf(broken, i) >= 0 ? brokenHeight : height);
+            }
+            return pillars;
+        }
+    }
+}

@@ -1,0 +1,383 @@
+using System;
+using V = System.Numerics.Vector3;
+
+namespace Mindsea
+{
+    public struct InputFrame
+    {
+        public V Aim, Move;
+        public bool Held, Alt;
+        /// <summary>0 sends the keys to every weapon. n sends them only to weapon slot n.</summary>
+        public int Focus;
+    }
+
+    public sealed class Body
+    {
+        public V P, Velocity;
+        public readonly float Mass, Radius, HalfHeight;
+        public readonly Material Material;
+        public Body(V p, float mass, float radius, float halfHeight = 0, Material material = null)
+        {
+            P = p; Mass = mass; Radius = radius; HalfHeight = halfHeight; Material = material;
+        }
+    }
+
+    /// <summary>One contact, for presentation. Other is -1 for walls and pillars.</summary>
+    public struct Impact
+    {
+        public int Body, Other;
+        public V Point, Normal;
+        public float Speed, Damage;
+    }
+
+    /// <summary>
+    /// The only authority on what happens in a battle. Fixed step, no allocation while stepping.
+    /// Bodies are indexed owner + 2 * slot: 0 and 1 are the pilots, then weapon slot 1, and so on.
+    /// An entry is null when that side has no weapon in the slot.
+    /// </summary>
+    public sealed class Arena
+    {
+        public const float Dt = 1f / 60;
+
+        public readonly Laws Laws;
+        public readonly Body[] B;
+        public readonly float[] Qi, HP;
+        public int Tick;
+        public readonly Impact[] Impacts = new Impact[12];
+        public int ImpactCount;
+
+        // Diagnostics. Techniques cannot read any of these.
+        public readonly Sample[] Echo = new Sample[2];
+        public readonly bool[] Mute = new bool[2];
+        public readonly bool[] BodySensorOff = new bool[2];
+        public readonly float[] SelfDamage = new float[2];
+        public readonly int[] Hits = new int[2];
+        public readonly int[] ReadSteps = new int[2];
+        public readonly int[] BodyReads = new int[2];
+        public readonly V[] MoveCommand = new V[2];
+        public readonly float[] LastScale = new float[2];
+        public int CrossContacts, SaturatedTicks;
+
+        readonly Mind[] minds;
+        readonly V[] request, impulse;
+
+        public Arena(Laws laws, Loadout first, Loadout second)
+        {
+            Laws = laws;
+            Qi = new[] { laws.Qi, laws.Qi };
+            HP = new[] { laws.Life, laws.Life };
+            int size = 2 + 2 * Math.Max(first.Weapons.Length, second.Weapons.Length);
+            B = new Body[size];
+            minds = new Mind[size];
+            request = new V[size];
+            impulse = new V[size];
+            Equip(0, first);
+            Equip(1, second);
+        }
+
+        /// <summary>The 0.1c layout: one light sword and one stone each, ten metres apart.</summary>
+        public Arena(string a, string b, string stoneA = null, string stoneB = null, string bodyA = null, string bodyB = null)
+            : this(Laws.V01c, Classic(a, stoneA, bodyA), Classic(b, stoneB, bodyB))
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                B[i].P = new V(0, 0, i * 10);
+                B[i + 2].P = new V(0, 0, i == 0 ? 1 : 9);
+                B[i + 4].P = new V(i == 0 ? -3 : 3, 0, i * 10);
+            }
+        }
+
+        static Loadout Classic(string blade, string stone, string body)
+        {
+            return new Loadout("", new[] { new Weapon(Material.LightSword, blade), new Weapon(Material.Stone, stone) }, body);
+        }
+
+        void Equip(int side, Loadout loadout)
+        {
+            B[side] = new Body(V.Zero, Laws.PilotMass, Laws.PilotRadius, Laws.PilotHalfHeight);
+            if (loadout.Body != null) minds[side] = Mind.Compile(loadout.Body);
+            for (int slot = 0; slot < loadout.Weapons.Length; slot++)
+            {
+                int k = side + 2 + 2 * slot;
+                Weapon w = loadout.Weapons[slot];
+                B[k] = new Body(V.Zero, w.Material.Mass, w.Material.Radius, 0, w.Material);
+                if (w.Technique != null) minds[k] = Mind.Compile(w.Technique);
+            }
+            int cost = SenseUsed(side);
+            if (cost > Laws.Sense) throw new FormatException("Needs " + cost + " sense, the limit is " + Laws.Sense);
+        }
+
+        public int SenseUsed(int side)
+        {
+            int cost = 0;
+            for (int k = side; k < minds.Length; k += 2) if (minds[k] != null) cost += minds[k].Cost;
+            return cost;
+        }
+
+        public bool Finished { get { return Tick >= Laws.MatchTicks || HP[0] <= 0 || HP[1] <= 0; } }
+
+        public void Step(InputFrame a, InputFrame b)
+        {
+            ImpactCount = 0;
+            Read(0, a);
+            Read(1, b);
+            Act(0, a);
+            Act(1, b);
+            Sweep();
+            Tick++;
+        }
+
+        // Sensing and techniques ----------------------------------------------------------
+
+        public Sample Scan(int side)
+        {
+            var result = default(Sample);
+            float best = Laws.ScanRange * Laws.ScanRange;
+            var pilot = B[side];
+            for (int k = 3 - side; k < B.Length; k += 2)
+            {
+                if (B[k] == null) continue;
+                V p = B[k].P - pilot.P, v = B[k].Velocity - pilot.Velocity;
+                float d = p.LengthSquared();
+                if (d > best || (result.Valid && d == best) || V.Dot(p, v) >= 0) continue;
+                result = new Sample { Valid = true, Offset = p, Relative = v, Radius = B[k].Radius };
+                best = d;
+            }
+            return result;
+        }
+
+        void Read(int side, InputFrame frame)
+        {
+            Body me = B[side], other = B[1 - side];
+            if (Tick % 6 == 0) Echo[side] = Mute[side] ? default(Sample) : Scan(side);
+            if (Echo[side].Valid) Echo[side].Age = (Tick % 6) * Dt;
+            bool see = (me.P - other.P).LengthSquared() <= Laws.SightRange * Laws.SightRange;
+            for (int k = side; k < B.Length; k += 2)
+            {
+                Mind mind = minds[k];
+                if (mind == null) continue;
+                Body carrier = B[k];
+                if (k >= 2 && ((me.P - carrier.P).LengthSquared() > Laws.LinkRange * Laws.LinkRange || Qi[side] <= 0))
+                {
+                    mind.Reset();
+                    request[k] = V.Zero;
+                    continue;
+                }
+                if (Tick % 2 != 0) continue;
+                V aim = frame.Aim.LengthSquared() < 1e-8f ? V.Zero : V.Normalize(frame.Aim);
+                Sample sample = k < 2 && BodySensorOff[side] ? default(Sample) : Echo[side];
+                if (sample.Valid && mind.SensesIncoming)
+                {
+                    ReadSteps[side]++;
+                    if (k < 2) BodyReads[side]++;
+                }
+                bool focused = k < 2 || frame.Focus == 0 || frame.Focus == k / 2;
+                request[k] = mind.Step(new View
+                {
+                    Echo = sample, Home = me.P - carrier.P, Vel = carrier.Velocity, Pilot = me.Velocity,
+                    Aim = aim, Foe = other.P - carrier.P, Drift = other.Velocity, Visible = see,
+                    Held = frame.Held && focused, Alt = frame.Alt && focused, Time = Tick * Dt,
+                    Stick = Cap(frame.Move, 1), Qi = Qi[side] / Laws.Qi,
+                });
+            }
+        }
+
+        // Force and qi --------------------------------------------------------------------
+
+        static V Cap(V v, float c) { return v.LengthSquared() > c * c ? V.Normalize(v) * c : v; }
+
+        static float Work(Body b, V j)
+        {
+            return Math.Max(0, V.Dot(b.Velocity, j) + j.LengthSquared() / (2 * b.Mass));
+        }
+
+        /// <summary>Qi needed to give every weapon its impulse, scaled by s, including the pilot's recoil.</summary>
+        float Price(int side, float s)
+        {
+            float length = 0, work = 0;
+            V recoil = V.Zero;
+            for (int k = side + 2; k < B.Length; k += 2)
+            {
+                if (B[k] == null) continue;
+                V j = impulse[k] * s;
+                length += j.Length();
+                work += Work(B[k], j);
+                recoil -= j;
+            }
+            return 2 * length + work + Work(B[side], recoil);
+        }
+
+        void Act(int side, InputFrame frame)
+        {
+            float wanted = 0;
+            for (int k = side + 2; k < B.Length; k += 2) wanted += request[k].Length();
+            float share = Laws.Force / Math.Max(Laws.Force, wanted);
+            for (int k = side + 2; k < B.Length; k += 2) impulse[k] = request[k] * (Dt * share);
+
+            float flow = Laws.QiRate * Dt;
+            float budget = Math.Min(Qi[side], flow);
+            float s = 1;
+            if (Price(side, 1) > budget)
+            {
+                float hi = 1;
+                s = 0;
+                for (int z = 0; z < 12; z++)
+                {
+                    float mid = (hi + s) * .5f;
+                    if (Price(side, mid) <= budget) s = mid; else hi = mid;
+                }
+            }
+            LastScale[side] = s * share;
+            bool drained = s < 1 && Qi[side] <= flow;   // drop the last unusable remainder
+            Qi[side] = drained ? 0 : Math.Max(0, Qi[side] - Price(side, s));
+            Qi[side] = Math.Min(Laws.Qi, Qi[side] + Laws.QiRegen * Dt);
+
+            V total = V.Zero;
+            for (int k = side + 2; k < B.Length; k += 2)
+            {
+                if (B[k] == null) continue;
+                V j = impulse[k] * s;
+                total += j;
+                B[k].Velocity = Cap(B[k].Velocity + j / B[k].Mass, Laws.CarrierSpeed);
+            }
+            Body me = B[side];
+            // A body technique replaces the stick. Recoil and limits still apply.
+            MoveCommand[side] = Cap(minds[side] == null ? frame.Move : request[side], 1);
+            V velocity = me.Velocity - total / me.Mass + MoveCommand[side] * (Laws.PilotAcceleration * Dt);
+            if (Laws.PilotDrag > 0) velocity -= me.Velocity * (Laws.PilotDrag * Dt);
+            me.Velocity = Cap(velocity, Laws.PilotSpeed);
+        }
+
+        // Motion and contact ---------------------------------------------------------------
+
+        /// <summary>
+        /// Time until a point at p moving with v touches the sphere of radius r at the origin.
+        /// </summary>
+        public static float Contact(V p, V v, float r)
+        {
+            float u = V.Dot(p, v), w = V.Dot(v, v), c = p.LengthSquared() - r * r;
+            if (u >= 0 || w < 1e-10f) return float.PositiveInfinity;
+            if (c <= 0) return 0;
+            float d = u * u - w * c;
+            return d < 0 ? float.PositiveInfinity : c / (-u + (float)Math.Sqrt(d));
+        }
+
+        /// <summary>The same for an upright capsule whose straight part reaches h above and below the origin.</summary>
+        public static float Contact(V p, V v, float r, float h)
+        {
+            if (h <= 0) return Contact(p, v, r);
+            float side = Contact(new V(p.X, 0, p.Z), new V(v.X, 0, v.Z), r);
+            if (Math.Abs(p.Y + v.Y * side) <= h) return side;
+            V cap = new V(0, h, 0);
+            return Math.Min(Contact(p - cap, v, r), Contact(p + cap, v, r));
+        }
+
+        /// <summary>From the nearest point on the capsule's axis to p.</summary>
+        static V FromAxis(V p, float h)
+        {
+            if (h > 0) p.Y -= Math.Max(-h, Math.Min(h, p.Y));
+            return p;
+        }
+
+        static V PillarCenter(Pillar c) { return c.Foot + new V(0, c.Height * .5f, 0); }
+        static float PillarHalf(Pillar c) { return Math.Max(0, c.Height * .5f - c.Radius); }
+
+        void Sweep()
+        {
+            float left = Dt;
+            for (int iteration = 0; iteration < 12 && left > 0; iteration++)
+            {
+                float first = left;
+                int x = -1, y = -1, pillar = -1;
+                V wall = V.Zero;
+                for (int i = 0; i < B.Length; i++)
+                {
+                    Body a = B[i];
+                    if (a == null) continue;
+                    for (int j = i + 1; j < B.Length; j++)
+                    {
+                        Body b = B[j];
+                        if (b == null) continue;
+                        float t = Contact(b.P - a.P, b.Velocity - a.Velocity, a.Radius + b.Radius, a.HalfHeight + b.HalfHeight);
+                        if (t < first) { first = t; x = i; y = j; pillar = -1; }
+                    }
+                    V rel = a.P - Laws.Center;
+                    for (int axis = 0; axis < 3; axis++)
+                    {
+                        V n = axis == 0 ? V.UnitX : axis == 1 ? V.UnitY : V.UnitZ;
+                        float v = V.Dot(a.Velocity, n);
+                        if (Math.Abs(v) < 1e-6f) continue;
+                        float room = V.Dot(Laws.Half, n) - a.Radius - (axis == 1 ? a.HalfHeight : 0);
+                        if (v < 0) n = -n;
+                        float t = Math.Max(0, (room - V.Dot(rel, n)) / Math.Abs(v));
+                        if (t < first) { first = t; x = i; y = -1; pillar = -1; wall = n; }
+                    }
+                    for (int c = 0; c < Laws.Pillars.Length; c++)
+                    {
+                        Pillar column = Laws.Pillars[c];
+                        float t = Contact(a.P - PillarCenter(column), a.Velocity, a.Radius + column.Radius, a.HalfHeight + PillarHalf(column));
+                        if (t < first) { first = t; x = i; y = -1; pillar = c; }
+                    }
+                }
+                foreach (Body b in B) if (b != null) b.P += b.Velocity * first;
+                left -= first;
+                if (x < 0) return;
+
+                if (y < 0)
+                {
+                    if (pillar >= 0)
+                    {
+                        Pillar column = Laws.Pillars[pillar];
+                        V away = FromAxis(B[x].P - PillarCenter(column), B[x].HalfHeight + PillarHalf(column));
+                        if (away.LengthSquared() < 1e-10f) { SaturatedTicks++; return; }
+                        wall = -V.Normalize(away);
+                    }
+                    HitStatic(x, wall);
+                }
+                else if (!HitBody(x, y)) { SaturatedTicks++; return; }
+            }
+            if (left > 0) SaturatedTicks++;
+        }
+
+        void HitStatic(int x, V wall)
+        {
+            Body p = B[x];
+            float speed = V.Dot(wall, p.Velocity);
+            p.Velocity -= (x < 2 ? Laws.PilotWallBounce : Laws.WallBounce) * speed * wall;
+            Report(x, -1, p.P + wall * p.Radius, -wall, speed, 0);
+        }
+
+        bool HitBody(int x, int y)
+        {
+            Body p = B[x], q = B[y];
+            V d = FromAxis(q.P - p.P, p.HalfHeight + q.HalfHeight);
+            if (d.LengthSquared() < 1e-10f) return false;
+            V normal = V.Normalize(d);
+            float closing = V.Dot(normal, p.Velocity - q.Velocity);
+            float mu = p.Mass * q.Mass / (p.Mass + q.Mass);
+            if (x >= 2 && (x & 1) != (y & 1)) CrossContacts++;
+            float damage = 0;
+            if (x < 2 && y >= 2)
+            {
+                damage = Math.Max(0, .5f * mu * closing * closing - Laws.DamageThreshold) * Laws.DamageScale;
+                if (damage > 0)
+                {
+                    if (x == (y & 1)) SelfDamage[x] += Math.Min(damage, HP[x]);
+                    HP[x] = Math.Max(0, HP[x] - damage);
+                    Hits[x]++;
+                }
+            }
+            V push = normal * (Laws.HitBounce * closing * mu);
+            p.Velocity = Cap(p.Velocity - push / p.Mass, x < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
+            q.Velocity = Cap(q.Velocity + push / q.Mass, y < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
+            Report(x, y, q.P - normal * q.Radius, normal, closing, damage);
+            return true;
+        }
+
+        void Report(int body, int other, V point, V normal, float speed, float damage)
+        {
+            if (ImpactCount == Impacts.Length) return;
+            Impacts[ImpactCount++] = new Impact { Body = body, Other = other, Point = point, Normal = normal, Speed = speed, Damage = damage };
+        }
+    }
+}

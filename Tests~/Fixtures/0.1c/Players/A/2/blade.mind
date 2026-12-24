@@ -1,0 +1,32 @@
+mindsea/1
+tick num 0.033333333
+motion select visible drift r1
+diff sub motion vel
+step scale diff tick
+guess add r0 step
+gap select visible foe guess
+save0 gap
+save1 motion
+ray unit gap
+along dot diff ray
+axis scale ray along
+slip sub diff axis
+gain num 176
+pad num 2.4
+dist len gap
+reach plus dist pad
+rate ratio gain reach
+turn scale slip rate
+maxforce num 100
+power scale ray maxforce
+full add power turn
+close lt dist pad
+active either held close
+request select active full turn
+right cross up aim
+flare num -0.14
+side scale right flare
+open add aim side
+launch scale open maxforce
+force select alt launch request
+push force

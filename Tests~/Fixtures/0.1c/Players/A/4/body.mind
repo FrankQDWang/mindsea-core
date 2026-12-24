@@ -1,0 +1,26 @@
+mindsea/1
+first num 0.01
+begin lt time first
+origin select begin foe r0
+save0 origin
+distance len origin
+base num 8.81
+extra minus distance base
+speed num 37.7
+delay ratio extra speed
+remain minus delay time
+hz num 30
+wait mul remain hz
+one num 1
+alpha minus one wait
+early lt alpha first
+brake scale aim alpha
+right cross up aim
+kick num 0.21
+shift scale right kick
+steer sub shift brake
+retreat select early shift steer
+released not held
+late both released alt
+move select late up retreat
+push move

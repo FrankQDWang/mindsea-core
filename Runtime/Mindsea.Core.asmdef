@@ -1,0 +1,7 @@
+{
+  "name": "Mindsea.Core",
+  "rootNamespace": "Mindsea",
+  "references": [],
+  "autoReferenced": true,
+  "noEngineReferences": true
+}

@@ -1,0 +1,30 @@
+mindsea/1
+diff sub drift vel
+ray unit foe
+along dot diff ray
+axis scale ray along
+slip sub diff axis
+gain num 176
+pad num 2.7
+dist len foe
+reach plus dist pad
+rate ratio gain reach
+turn scale slip rate
+maxforce num 100
+power scale ray maxforce
+close lt dist pad
+active either held close
+trim num 44
+medium scale ray trim
+cut num 0.39
+mid lt time cut
+tail select mid medium zero
+boost select active power tail
+drive add boost turn
+right cross up aim
+flare num -23
+side scale right flare
+launch add power side
+command select alt launch drive
+force select visible command zero
+push force

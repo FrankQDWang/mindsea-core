@@ -1,0 +1,14 @@
+mindsea/1
+right cross up aim
+distance len foe
+edge num 15.6
+far lt edge distance
+retreat num -1.6
+shallow num -0.48
+deep scale aim retreat
+slight scale aim shallow
+back select far slight deep
+side select held right up
+diagonal add side back
+move select alt side diagonal
+push move

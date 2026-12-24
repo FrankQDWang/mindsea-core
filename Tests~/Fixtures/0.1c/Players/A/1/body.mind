@@ -1,0 +1,19 @@
+mindsea/1
+retreat num -0.84
+back scale aim retreat
+rise num 0.55
+high scale up rise
+start add high back
+line unit relative
+depth dot offset line
+along scale line depth
+side sub along offset
+away unit side
+evade add away back
+right cross up aim
+tilt num 0.67
+downshift scale up tilt
+sweep sub right downshift
+run select alt sweep start
+move select incoming evade run
+push move

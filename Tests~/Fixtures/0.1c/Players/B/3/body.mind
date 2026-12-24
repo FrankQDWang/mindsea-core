@@ -1,0 +1,22 @@
+mindsea/1
+right cross up aim
+back sub zero aim
+amount num 0.285
+tilt scale right amount
+lean add back tilt
+counter sub back tilt
+run select held lean counter
+distance len foe
+base num 9
+extra minus distance base
+factor num 0.021
+pause mul extra factor
+wait lt time pause
+opening select wait tilt run
+travel select alt back opening
+escape select visible travel right
+late num 0.84
+gone lt late time
+flank select held up right
+move select gone flank escape
+push move
