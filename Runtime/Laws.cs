@@ -73,7 +73,7 @@ namespace Mindsea
         /// <summary>
         /// Draft laws for the playable arena, still under discussion. The floor is y = 0.
         /// Drag makes 13 m/s² settle at 7.5 m/s, so a pilot stops when the player lets go.
-        /// Qi refills in 15 s. The numbers were searched so that ten different styles (Tests~/Loadouts) can all win.
+        /// Qi refills in 15 s. The numbers were searched so that the different styles in Tests~/Loadouts can all win.
         /// </summary>
         public static readonly Laws Draft02 = new Laws
         {
