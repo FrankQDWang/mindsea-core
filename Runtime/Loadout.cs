@@ -63,25 +63,61 @@ namespace Mindsea
                     if (parts[1] == "self") target = Talisman.Self;
                     else if (parts[1] == "spell") target = Talisman.Spell;
                     else if (!int.TryParse(parts[1], out target) || target < 1)
-                        throw new FormatException("Expected self, spell or a weapon slot, got " + file.Key);
+                        throw new FormatException(file.Key + "：符咒的目标要写 self、spell 或兵器槽位数字");
                     int number = parts[0][8] - '0';
-                    if (talismans.ContainsKey(number)) throw new FormatException("Talisman " + number + " is used twice");
+                    if (talismans.ContainsKey(number)) throw new FormatException(file.Key + "：第 " + number + " 张符写了两份");
                     talismans.Add(number, new Talisman(target, file.Value));
                     continue;
                 }
                 if (parts.Length != 3 || !int.TryParse(parts[0], out slot) || slot < 1)
-                    throw new FormatException("Expected <slot>.<material>.mind, got " + file.Key);
-                if (slots.ContainsKey(slot)) throw new FormatException("Weapon slot " + slot + " is used twice");
+                    throw new FormatException(file.Key + "：看不懂这个文件名，兵器写成 1.light.mind 或 2.heavy.mind");
+                if (slots.ContainsKey(slot)) throw new FormatException(file.Key + "：兵器槽位 " + slot + " 用了两次");
                 slots.Add(slot, new Weapon(Material.Find(parts[1]), file.Value));
             }
             int next = 1;
             foreach (int used in slots.Keys)
-                if (used != next++) throw new FormatException("Weapon slots must count up from 1 without gaps");
+                if (used != next++) throw new FormatException("兵器槽位要从 1 开始连续编号");
             var weapons = new Weapon[slots.Count];
             slots.Values.CopyTo(weapons, 0);
             var bound = new Talisman[talismans.Count];
             talismans.Values.CopyTo(bound, 0);
             return new Loadout(name, weapons, body, spell, bound);
+        }
+
+        /// <summary>
+        /// Every rule this loadout breaks, one line each, naming the file. Empty when it may fight.
+        /// Costs lists the sense each valid file needs, in the same order as the files.
+        /// </summary>
+        public List<string> Problems(Laws laws, List<KeyValuePair<string, int>> costs = null)
+        {
+            var problems = new List<string>();
+            int total = 0;
+            void Check(string file, string script, bool talisman)
+            {
+                if (script == null) return;
+                try
+                {
+                    Mind mind = Mind.Compile(script);
+                    if (talisman && !mind.IsTalisman) problems.Add(file + "：符咒第一行要写 mindsea/3");
+                    if (!talisman && mind.IsTalisman) problems.Add(file + "：mindsea/3 只能用在符咒里，这里写 mindsea/2");
+                    total += mind.Cost;
+                    if (costs != null) costs.Add(new KeyValuePair<string, int>(file, mind.Cost));
+                }
+                catch (FormatException e) { problems.Add(file + "：" + e.Message); }
+            }
+            for (int i = 0; i < Weapons.Length; i++) Check(i + 1 + "." + Weapons[i].Material.Id + ".mind", Weapons[i].Technique, false);
+            Check("body.mind", Body, false);
+            Check("spell.mind", Spell, false);
+            for (int i = 0; i < Talismans.Length; i++)
+            {
+                int target = Talismans[i].Target;
+                string file = "talisman" + (i + 1) + "." + (target == Talisman.Self ? "self" : target == Talisman.Spell ? "spell" : target.ToString()) + ".mind";
+                if (target == Talisman.Spell ? Spell == null : target < 0 || target > Weapons.Length)
+                    problems.Add(file + "：这套配置里没有它要贴的" + (target == Talisman.Spell ? "法术" : "兵器"));
+                Check(file, Talismans[i].Script, true);
+            }
+            if (total > laws.Sense) problems.Add("神识超出上限：用了 " + total + "，上限 " + laws.Sense + "，要减少 " + (total - laws.Sense));
+            return problems;
         }
     }
 }

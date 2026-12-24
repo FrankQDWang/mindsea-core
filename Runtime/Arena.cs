@@ -130,6 +130,8 @@ namespace Mindsea
 
         void Equip(int side, Loadout loadout)
         {
+            var problems = loadout.Problems(Laws);
+            if (problems.Count > 0) throw new FormatException(string.Join("\n", problems));
             B[side] = new Body(V.Zero, Laws.PilotMass, Laws.PilotRadius, Laws.PilotHalfHeight);
             if (loadout.Body != null) minds[side] = Mind.Compile(loadout.Body);
             for (int slot = 0; slot < loadout.Weapons.Length; slot++)
@@ -144,21 +146,13 @@ namespace Mindsea
                 minds[spells + side] = Mind.Compile(loadout.Spell);
                 spellBody[side] = new Body(V.Zero, Laws.SpellMass, Laws.SpellRadius);
             }
-            for (int k = side; k < minds.Length; k += 2)
-                if (minds[k] != null && minds[k].IsTalisman) throw new FormatException("mindsea/3 is only for talismans");
             for (int i = 0; i < loadout.Talismans.Length; i++)
             {
                 Talisman t = loadout.Talismans[i];
                 int target = t.Target == Talisman.Spell ? spells + side : side + 2 * t.Target;
-                bool exists = t.Target == Talisman.Spell ? loadout.Spell != null : t.Target >= 0 && t.Target <= loadout.Weapons.Length;
-                if (!exists) throw new FormatException("Talisman " + (i + 1) + " is bound to something this loadout lacks");
-                Mind mind = Mind.Compile(t.Script);
-                if (!mind.IsTalisman) throw new FormatException("Talismans must be written in mindsea/3");
                 int place = Array.IndexOf(charms, null);
-                charms[place] = new Charm { Mind = mind, Side = side, Index = i, Target = target, Uses = Laws.TalismanUses };
+                charms[place] = new Charm { Mind = Mind.Compile(t.Script), Side = side, Index = i, Target = target, Uses = Laws.TalismanUses };
             }
-            int cost = SenseUsed(side);
-            if (cost > Laws.Sense) throw new FormatException("Needs " + cost + " sense, the limit is " + Laws.Sense);
         }
 
         /// <summary>Weapon slots per side, the larger of the two loadouts.</summary>

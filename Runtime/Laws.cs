@@ -24,7 +24,7 @@ namespace Mindsea
         public static Material Find(string id)
         {
             foreach (var m in new[] { LightSword, HeavySword, Stone }) if (m.Id == id) return m;
-            throw new System.FormatException("Unknown weapon material: " + id);
+            throw new System.FormatException("没有叫 " + id + " 的兵器材质，可用的有 light（轻剑）、heavy（重剑）、stone（石块）");
         }
     }
 

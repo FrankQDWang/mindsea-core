@@ -41,9 +41,10 @@ namespace Mindsea {
         /// <summary>mindsea/3: whether the condition held in the last Step.</summary>
         public bool Fired {get{return when>=0&&val[when].X!=0;}}
         Mind(){}
+        /// <summary>Throws a FormatException that says in Chinese which line is wrong and why.</summary>
         public static Mind Compile(string source){
             if(source==null||source.Length>4096||Encoding.UTF8.GetByteCount(source)>4096)
-                throw new FormatException("Max 4096 bytes");
+                throw new FormatException("内容为空或超过 4096 字节");
             var m=new Mind();
             var names=new Dictionary<string,int>(StringComparer.Ordinal);
             for(int i=0;i<InputsV1;i++)m.Declare(names,i);
@@ -52,54 +53,66 @@ namespace Mindsea {
                 line++;
                 var a=raw.Split('#')[0].Split(new[]{' ','\t','\r'},StringSplitOptions.RemoveEmptyEntries);
                 if(a.Length==0)continue;
-                var err=new FormatException("Invalid IR at line "+line);
-                if(first){
-                    if(a.Length!=1||(a[0]!="mindsea/1"&&a[0]!="mindsea/2"&&a[0]!="mindsea/3"))throw err;
-                    m.IsTalisman=a[0]=="mindsea/3";
-                    if(a[0]!="mindsea/1")for(int i=InputsV1;i<N;i++)m.Declare(names,i);
-                    first=false;continue;
-                }
-                if(a.Length<2||m.push>=0)throw err;
-                if(a[0]=="push"||a[0]=="save0"||a[0]=="save1"){
-                    if(a.Length!=2)throw err;
-                    int id=m.Ref(names,a[1],'v',err);
-                    if(a[0]=="push")m.push=id;
-                    else if(a[0]=="save0"&&m.save0<0)m.save0=id;
-                    else if(a[0]=="save1"&&m.save1<0)m.save1=id;
-                    else throw err;
-                    continue;
-                }
-                if(m.IsTalisman&&a[0]=="when"){
-                    if(a.Length!=2||m.when>=0)throw err;
-                    m.when=m.Ref(names,a[1],'b',err);
-                    continue;
-                }
-                int op=Array.IndexOf(Enum.GetNames(typeof(Op)),a[1]);
-                if(op<0 || m.count>=32 || !Regex.IsMatch(a[0],@"\A[a-z][a-z0-9_]{0,23}\z") || names.ContainsKey(a[0]))throw err;
-                var node=new Node{Op=(Op)op};
-                string sig=Sig[op];
-                if(node.Op==Op.num){
-                    if(a.Length!=3||!Regex.IsMatch(a[2],@"\A-?[0-9]+(\.[0-9]+)?\z")||
-                        !float.TryParse(a[2],NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out node.Literal)
-                        || !(Math.Abs(node.Literal)<=1024))throw err;
-                }else{
-                    if(a.Length!=sig.Length+1)throw err;
-                    node.A=m.Ref(names,a[2],sig[1],err);
-                    if(sig.Length>2)node.B=m.Ref(names,a[3],sig[2],err);
-                    if(sig.Length>3)node.C=m.Ref(names,a[4],sig[3],err);
-                }
-                names.Add(a[0],N+m.count);
-                m.types[N+m.count]=sig[0];
-                m.nodes[m.count++]=node;
+                try{
+                    if(first){
+                        if(a.Length!=1||(a[0]!="mindsea/1"&&a[0]!="mindsea/2"&&a[0]!="mindsea/3"))
+                            throw new FormatException("第一行要写语言版本：mindsea/2，符咒写 mindsea/3");
+                        m.IsTalisman=a[0]=="mindsea/3";
+                        if(a[0]!="mindsea/1")for(int i=InputsV1;i<N;i++)m.Declare(names,i);
+                        first=false;
+                    }else m.Line(names,a);
+                }catch(FormatException e){throw new FormatException("第 "+line+" 行："+e.Message);}
             }
-            if(m.push<0)throw new FormatException("Missing push");
-            if(m.IsTalisman&&m.when<0)throw new FormatException("Missing when");
+            if(m.push<0)throw new FormatException("缺少最后一行 push");
+            if(m.IsTalisman&&m.when<0)throw new FormatException("符咒缺少 when，要写明什么时候触发");
             return m;
         }
+        void Line(Dictionary<string,int> names,string[] a){
+            if(push>=0)throw new FormatException("push 必须是最后一行，它后面不能再写");
+            if(a[0]=="when"&&!IsTalisman)throw new FormatException("when 只能用在符咒里，符咒第一行写 mindsea/3");
+            if(a[0]=="push"||a[0]=="save0"||a[0]=="save1"||a[0]=="when"){
+                if(a.Length!=2)throw new FormatException(a[0]+" 后面要写一个名字");
+                if(a[0]=="save0"&&save0>=0||a[0]=="save1"&&save1>=0||a[0]=="when"&&when>=0)
+                    throw new FormatException(a[0]+" 只能写一次");
+                int id=Ref(names,a[1],a[0]=="when"?'b':'v',a[0]+" ");
+                if(a[0]=="push")push=id;else if(a[0]=="save0")save0=id;else if(a[0]=="save1")save1=id;else when=id;
+                return;
+            }
+            if(a.Length<2)throw new FormatException("看不懂 "+a[0]+"，写法是：名字 运算 参数");
+            int op=Array.IndexOf(Enum.GetNames(typeof(Op)),a[1]);
+            if(op<0)throw new FormatException("没有叫 "+a[1]+" 的运算，可用的有："+string.Join(" ",Enum.GetNames(typeof(Op))));
+            if(count>=32)throw new FormatException("最多写 32 个运算");
+            if(!Regex.IsMatch(a[0],@"\A[a-z][a-z0-9_]{0,23}\z"))
+                throw new FormatException("名字 "+a[0]+" 不合规，要以小写字母开头，只含小写字母、数字和下划线，最长 24 个字符");
+            if(names.ContainsKey(a[0]))throw new FormatException("名字 "+a[0]+" 已经有了，换一个");
+            var node=new Node{Op=(Op)op};
+            string sig=Sig[op];
+            if(node.Op==Op.num){
+                if(a.Length!=3||!Regex.IsMatch(a[2],@"\A-?[0-9]+(\.[0-9]+)?\z")||
+                    !float.TryParse(a[2],NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out node.Literal)
+                    || !(Math.Abs(node.Literal)<=1024))throw new FormatException("num 后面要写一个 -1024 到 1024 之间的数，比如 0.5");
+            }else{
+                if(a.Length!=sig.Length+1){
+                    string usage="";
+                    for(int i=1;i<sig.Length;i++)usage+=" "+Kind(sig[i]);
+                    throw new FormatException(a[1]+" 要 "+(sig.Length-1)+" 个参数，写了 "+(a.Length-2)+" 个。写法："+a[0]+" "+a[1]+usage);
+                }
+                node.A=Ref(names,a[2],sig[1],a[1]+" 的第 1 个参数");
+                if(sig.Length>2)node.B=Ref(names,a[3],sig[2],a[1]+" 的第 2 个参数");
+                if(sig.Length>3)node.C=Ref(names,a[4],sig[3],a[1]+" 的第 3 个参数");
+            }
+            names.Add(a[0],N+count);
+            types[N+count]=sig[0];
+            nodes[count++]=node;
+        }
+        static string Kind(char type){return type=='v'?"向量":type=='s'?"数值":"布尔";}
         void Declare(Dictionary<string,int> names,int i){names.Add(Inputs[i],i);types[i]="vvvvvvvvbbbsvvbvvssvs"[i];}
-        int Ref(Dictionary<string,int> names,string key,char expected,FormatException err){
+        int Ref(Dictionary<string,int> names,string key,char expected,string place){
             int id;
-            if(!names.TryGetValue(key,out id)||types[id]!=expected)throw err;
+            if(!names.TryGetValue(key,out id))
+                throw new FormatException(Array.IndexOf(Inputs,key)>=0?key+" 要在 mindsea/2 或 mindsea/3 里才能用"
+                    :"找不到 "+key+"，名字要先在前面定义，数字要先用 num 起个名字");
+            if(types[id]!=expected)throw new FormatException(place+"要"+Kind(expected)+"，"+key+" 是"+Kind(types[id]));
             if(id>=14 && id<19)SensesIncoming=true;
             if(id>=6&&id<=8)Sees=true;
             return id;
