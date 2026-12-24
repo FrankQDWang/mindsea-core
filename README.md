@@ -10,11 +10,14 @@ MindSea（识海）的世界规则引擎：世界法则、功法解释器和确�
 
 0.1c 源码已接入，并改写成参数化的法则（`Laws`），支持多种兵器、石柱、灵力恢复和每秒灵力上限。
 
-**改写后的代码还没有编译和测试过。** 第一步是跑通测试，确认 0.1c 的全部旧比赛结果不变：
+编译和全部测试已通过，其中 1576 场 0.1c 旧比赛的结果不变（血量误差小于 0.00001）。
+
+不需要另装 .NET SDK，Unity 6000.7 自带一份：
 
 ```sh
-dotnet run --project Tests~
-dotnet run --project Tests~ -- duel <配置文件夹> <配置文件夹>
+alias udotnet=/Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app/Contents/Resources/Scripting/DotNetSdk/dotnet
+udotnet run --project Tests~
+udotnet run --project Tests~ -- duel <配置文件夹> <配置文件夹>
 ```
 
 - [与 Unity 客户端的接口](docs/interface.md)
