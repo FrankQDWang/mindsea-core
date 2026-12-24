@@ -34,6 +34,85 @@ static class ArenaTests
         for (int i = 0; i < ticks; i++) w.Step(a, b);
     }
 
+    static Arena Magic(string spell, params Talisman[] talismans)
+    {
+        var sword = new[] { new Weapon(Material.LightSword, Still) };
+        var w = new Arena(L, new Loadout("a", sword, null, spell, talismans), new Loadout("b", sword));
+        w.B[0].P = new V(0, 5, -6);
+        w.B[1].P = new V(0, 5, 6);
+        w.B[2].P = new V(3, 5, -6);
+        w.B[3].P = new V(-3, 5, 6);
+        return w;
+    }
+
+    static bool Happened(Arena w, EventKind kind)
+    {
+        for (int i = 0; i < w.EventCount; i++) if (w.Events[i].Kind == kind) return true;
+        return false;
+    }
+
+    static void Spells()
+    {
+        var cast = new InputFrame { Aim = V.UnitZ, Cast = true };
+        var w = Magic(Still);
+        Test(w.B[4] == null, "no spell before casting");
+        w.Step(cast, cast);
+        Test(w.B[4] != null && w.B[5] == null && Happened(w, EventKind.Cast), "casting condenses only a spell that was brought");
+        Test(w.Qi[0] <= L.Qi - L.SpellCost + L.QiRegen * Arena.Dt + .01f, "casting costs qi");
+        Test(w.WeaponSlots == 1 && w.SpellIndex(0) == 4 && w.SpellIndex(1) == -1, "spells do not count as weapon slots");
+        w.B[4].P = new V(0, 10, 0);
+        Run(w, (int)(L.SpellLife * 60) - 1, cast);
+        Test(w.B[4] != null, "holding the key does not recast");
+        w.Step(cast, default);
+        Test(w.B[4] == null && Happened(w, EventKind.Burst), "a spell bursts when its time is up");
+
+        w = Magic(Still);
+        w.Step(cast, default);
+        w.B[4].P = w.B[1].P - V.UnitZ * 2;
+        w.B[4].Velocity = V.UnitZ * 10;
+        w.B[3].P = w.B[1].P + V.UnitX * 1.5f;
+        Run(w, 15, default);
+        Test(w.B[4] == null && w.HP[1] < L.Life && w.HP[0] == L.Life, "a burst hurts the pilot it hits");
+        Test(w.B[3].Velocity.X > 1, "a burst pushes nearby weapons away");
+
+        w = Magic(Still);
+        w.Step(cast, default);
+        w.B[4].P = w.B[2].P - V.UnitX;
+        w.B[4].Velocity = V.UnitX * 5;
+        Run(w, 30, default);
+        Test(w.B[4] != null && w.B[2].Velocity == V.Zero, "a spell passes through its owner's weapon");
+
+        w = Magic(Still);
+        w.Qi[0] = L.SpellCost - 1;
+        w.Step(cast, default);
+        Test(w.B[4] == null, "a spell needs enough qi");
+    }
+
+    static void Talismans()
+    {
+        const string always = "mindsea/3\none num 1\ntwo num 2\nyes lt one two\npower num 100\nout scale up power\nwhen yes\npush out";
+        var w = Magic(null, new Talisman(1, always));
+        w.Qi[0] = 0;
+        w.Step(default, default);
+        Test(Math.Abs(w.B[2].Velocity.Y - L.TalismanCarrierPush) < .01f && Happened(w, EventKind.Talisman), "a talisman pushes its weapon without qi, up to the limit");
+        int fired = 1;
+        for (int i = 0; i < 60 * 30; i++)
+        {
+            w.Step(default, default);
+            if (Happened(w, EventKind.Talisman)) fired++;
+        }
+        Test(fired == L.TalismanUses, "a talisman runs out");
+        w = Magic(null, new Talisman(Talisman.Self, "mindsea/3\nwhen held\npush aim"));
+        w.Step(new InputFrame { Aim = V.UnitX }, default);
+        Test(!Happened(w, EventKind.Talisman), "a talisman waits for its condition");
+        bool rejected = false;
+        try { Magic(null, new Talisman(Talisman.Spell, always)); } catch (FormatException) { rejected = true; }
+        Test(rejected, "a talisman cannot be bound to a missing spell");
+        rejected = false;
+        try { Mind.Compile("mindsea/3\npush up"); } catch (FormatException) { rejected = true; }
+        Test(rejected, "a talisman needs a condition");
+    }
+
     public static void Check()
     {
         var w = World();
@@ -95,6 +174,8 @@ static class ArenaTests
         w = World(body: "mindsea/2\npush stick");
         w.Step(new InputFrame { Move = V.UnitX }, default);
         Test(w.MoveCommand[0] == V.UnitX, "a body technique can read the stick");
+        Spells();
+        Talismans();
         bool rejected = false;
         try { Mind.Compile("mindsea/1\npush stick"); } catch (FormatException) { rejected = true; }
         Test(rejected, "mindsea/1 does not know the stick");

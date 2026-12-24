@@ -53,6 +53,13 @@ namespace Mindsea
         public float WallBounce = 1.6f, HitBounce = 1.55f;
         public float DamageThreshold = 24, DamageScale = .12f;
 
+        // Spell: a ball of condensed qi that bursts. The burst fades to nothing at BurstRange.
+        public float SpellCost = 120, SpellLife = 4, SpellMass = .5f, SpellRadius = .25f;
+        public float BurstRange = 3, BurstSpeed = 12, BurstDamage = 12;
+        // Talisman: one free push each time its condition holds. Speeds are the largest change per push.
+        public int TalismanUses = 3;
+        public float TalismanGap = 3, TalismanPilotPush = 8, TalismanCarrierPush = 15;
+
         /// <summary>The published 0.1c experiment. Kept so that its recorded matches can be replayed.</summary>
         public static readonly Laws V01c = new Laws
         {
@@ -74,7 +81,7 @@ namespace Mindsea
             Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
             MatchTicks = 180 * 60,
             PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1, PilotDrag = 2.25f,
-            QiRegen = 60, QiRate = 300,
+            QiRegen = 60, QiRate = 300, Sense = 120,
         };
 
         // Matches the stage model: pillars stand half a step off the axes, and some are broken.

@@ -32,11 +32,14 @@ namespace Mindsea {
         readonly Node[] nodes=new Node[32];
         readonly V[] val=new V[N+32];
         readonly char[] types=new char[N+32];
-        int count, save0=-1, save1=-1, push=-1;
+        int count, save0=-1, save1=-1, push=-1, when=-1;
         public bool SensesIncoming {get; private set;}
         public bool Sees {get; private set;}
         public int Cost { get { return 1+count+(Sees?8:0)+(SensesIncoming?6:0)+(save0>=0?1:0)+(save1>=0?1:0); } }
         public int Count {get{return count;}}
+        public bool IsTalisman {get; private set;}
+        /// <summary>mindsea/3: whether the condition held in the last Step.</summary>
+        public bool Fired {get{return when>=0&&val[when].X!=0;}}
         Mind(){}
         public static Mind Compile(string source){
             if(source==null||source.Length>4096||Encoding.UTF8.GetByteCount(source)>4096)
@@ -51,8 +54,9 @@ namespace Mindsea {
                 if(a.Length==0)continue;
                 var err=new FormatException("Invalid IR at line "+line);
                 if(first){
-                    if(a.Length!=1||(a[0]!="mindsea/1"&&a[0]!="mindsea/2"))throw err;
-                    if(a[0]=="mindsea/2")for(int i=InputsV1;i<N;i++)m.Declare(names,i);
+                    if(a.Length!=1||(a[0]!="mindsea/1"&&a[0]!="mindsea/2"&&a[0]!="mindsea/3"))throw err;
+                    m.IsTalisman=a[0]=="mindsea/3";
+                    if(a[0]!="mindsea/1")for(int i=InputsV1;i<N;i++)m.Declare(names,i);
                     first=false;continue;
                 }
                 if(a.Length<2||m.push>=0)throw err;
@@ -63,6 +67,11 @@ namespace Mindsea {
                     else if(a[0]=="save0"&&m.save0<0)m.save0=id;
                     else if(a[0]=="save1"&&m.save1<0)m.save1=id;
                     else throw err;
+                    continue;
+                }
+                if(m.IsTalisman&&a[0]=="when"){
+                    if(a.Length!=2||m.when>=0)throw err;
+                    m.when=m.Ref(names,a[1],'b',err);
                     continue;
                 }
                 int op=Array.IndexOf(Enum.GetNames(typeof(Op)),a[1]);
@@ -84,6 +93,7 @@ namespace Mindsea {
                 m.nodes[m.count++]=node;
             }
             if(m.push<0)throw new FormatException("Missing push");
+            if(m.IsTalisman&&m.when<0)throw new FormatException("Missing when");
             return m;
         }
         void Declare(Dictionary<string,int> names,int i){names.Add(Inputs[i],i);types[i]="vvvvvvvvbbbsvvbvvssvs"[i];}

@@ -9,6 +9,8 @@ namespace Mindsea
         public bool Held, Alt;
         /// <summary>0 sends the keys to every weapon. n sends them only to weapon slot n.</summary>
         public int Focus;
+        /// <summary>Condenses the spell on the step this turns true.</summary>
+        public bool Cast;
     }
 
     public sealed class Body
@@ -30,10 +32,25 @@ namespace Mindsea
         public float Speed, Damage;
     }
 
+    public enum EventKind { Cast, Burst, Talisman }
+
+    /// <summary>
+    /// Something that happened this step, for presentation. Index is the talisman's position, else 0.
+    /// Direction is unit length or zero. Strength is the speed change in m/s, at the center for a burst.
+    /// </summary>
+    public struct WorldEvent
+    {
+        public EventKind Kind;
+        public int Side, Body, Index;
+        public V Point, Direction;
+        public float Strength;
+    }
+
     /// <summary>
     /// The only authority on what happens in a battle. Fixed step, no allocation while stepping.
     /// Bodies are indexed owner + 2 * slot: 0 and 1 are the pilots, then weapon slot 1, and so on.
-    /// An entry is null when that side has no weapon in the slot.
+    /// An entry is null when that side has no weapon in the slot. If anyone brought a spell, the last
+    /// slot holds the spells, each null except while condensed.
     /// </summary>
     public sealed class Arena
     {
@@ -45,6 +62,8 @@ namespace Mindsea
         public int Tick;
         public readonly Impact[] Impacts = new Impact[12];
         public int ImpactCount;
+        public readonly WorldEvent[] Events = new WorldEvent[8];
+        public int EventCount;
 
         // Diagnostics. Techniques cannot read any of these.
         public readonly Sample[] Echo = new Sample[2];
@@ -61,16 +80,31 @@ namespace Mindsea
         readonly Mind[] minds;
         readonly V[] request, impulse;
 
+        sealed class Charm
+        {
+            public Mind Mind;
+            public int Side, Index, Target, Uses, ReadyAt;
+            public bool Pending;
+            public V Push;
+        }
+        readonly Charm[] charms;
+        readonly int spells;                    // index of side 0's spell, or B.Length when nobody has one
+        readonly Body[] spellBody = new Body[2];
+        readonly int[] spellEnds = new int[2];
+        readonly bool[] castHeld = new bool[2];
+
         public Arena(Laws laws, Loadout first, Loadout second)
         {
             Laws = laws;
             Qi = new[] { laws.Qi, laws.Qi };
             HP = new[] { laws.Life, laws.Life };
-            int size = 2 + 2 * Math.Max(first.Weapons.Length, second.Weapons.Length);
+            spells = 2 + 2 * Math.Max(first.Weapons.Length, second.Weapons.Length);
+            int size = spells + (first.Spell != null || second.Spell != null ? 2 : 0);
             B = new Body[size];
             minds = new Mind[size];
             request = new V[size];
             impulse = new V[size];
+            charms = new Charm[first.Talismans.Length + second.Talismans.Length];
             Equip(0, first);
             Equip(1, second);
         }
@@ -103,14 +137,39 @@ namespace Mindsea
                 B[k] = new Body(V.Zero, w.Material.Mass, w.Material.Radius, 0, w.Material);
                 if (w.Technique != null) minds[k] = Mind.Compile(w.Technique);
             }
+            if (loadout.Spell != null)
+            {
+                minds[spells + side] = Mind.Compile(loadout.Spell);
+                spellBody[side] = new Body(V.Zero, Laws.SpellMass, Laws.SpellRadius);
+            }
+            for (int k = side; k < minds.Length; k += 2)
+                if (minds[k] != null && minds[k].IsTalisman) throw new FormatException("mindsea/3 is only for talismans");
+            for (int i = 0; i < loadout.Talismans.Length; i++)
+            {
+                Talisman t = loadout.Talismans[i];
+                int target = t.Target == Talisman.Spell ? spells + side : side + 2 * t.Target;
+                bool exists = t.Target == Talisman.Spell ? loadout.Spell != null : t.Target >= 0 && t.Target <= loadout.Weapons.Length;
+                if (!exists) throw new FormatException("Talisman " + (i + 1) + " is bound to something this loadout lacks");
+                Mind mind = Mind.Compile(t.Script);
+                if (!mind.IsTalisman) throw new FormatException("Talismans must be written in mindsea/3");
+                int place = Array.IndexOf(charms, null);
+                charms[place] = new Charm { Mind = mind, Side = side, Index = i, Target = target, Uses = Laws.TalismanUses };
+            }
             int cost = SenseUsed(side);
             if (cost > Laws.Sense) throw new FormatException("Needs " + cost + " sense, the limit is " + Laws.Sense);
         }
+
+        /// <summary>Weapon slots per side, the larger of the two loadouts.</summary>
+        public int WeaponSlots { get { return spells / 2 - 1; } }
+
+        /// <summary>Where this side's spell appears in B, or -1 if it brought none.</summary>
+        public int SpellIndex(int side) { return spellBody[side] == null ? -1 : spells + side; }
 
         public int SenseUsed(int side)
         {
             int cost = 0;
             for (int k = side; k < minds.Length; k += 2) if (minds[k] != null) cost += minds[k].Cost;
+            foreach (Charm c in charms) if (c != null && c.Side == side) cost += c.Mind.Cost;
             return cost;
         }
 
@@ -119,8 +178,12 @@ namespace Mindsea
         public void Step(InputFrame a, InputFrame b)
         {
             ImpactCount = 0;
+            EventCount = 0;
+            Condense(0, a);
+            Condense(1, b);
             Read(0, a);
             Read(1, b);
+            if (Tick % 2 == 0) UseCharms(a, b);
             Act(0, a);
             Act(1, b);
             Sweep();
@@ -157,6 +220,7 @@ namespace Mindsea
                 Mind mind = minds[k];
                 if (mind == null) continue;
                 Body carrier = B[k];
+                if (carrier == null) continue;      // a spell that is not condensed
                 if (k >= 2 && ((me.P - carrier.P).LengthSquared() > Laws.LinkRange * Laws.LinkRange || Qi[side] <= 0))
                 {
                     mind.Reset();
@@ -164,22 +228,117 @@ namespace Mindsea
                     continue;
                 }
                 if (Tick % 2 != 0) continue;
-                V aim = frame.Aim.LengthSquared() < 1e-8f ? V.Zero : V.Normalize(frame.Aim);
                 Sample sample = k < 2 && BodySensorOff[side] ? default(Sample) : Echo[side];
                 if (sample.Valid && mind.SensesIncoming)
                 {
                     ReadSteps[side]++;
                     if (k < 2) BodyReads[side]++;
                 }
-                bool focused = k < 2 || frame.Focus == 0 || frame.Focus == k / 2;
-                request[k] = mind.Step(new View
-                {
-                    Echo = sample, Home = me.P - carrier.P, Vel = carrier.Velocity, Pilot = me.Velocity,
-                    Aim = aim, Foe = other.P - carrier.P, Drift = other.Velocity, Visible = see,
-                    Held = frame.Held && focused, Alt = frame.Alt && focused, Time = Tick * Dt,
-                    Stick = Cap(frame.Move, 1), Qi = Qi[side] / Laws.Qi,
-                });
+                request[k] = mind.Step(Look(side, k, frame, see, sample));
             }
+        }
+
+        View Look(int side, int k, InputFrame frame, bool see, Sample sample)
+        {
+            Body me = B[side], other = B[1 - side], carrier = B[k];
+            bool focused = k < 2 || k >= spells || frame.Focus == 0 || frame.Focus == k / 2;
+            return new View
+            {
+                Echo = sample, Home = me.P - carrier.P, Vel = carrier.Velocity, Pilot = me.Velocity,
+                Aim = Direction(frame.Aim), Foe = other.P - carrier.P, Drift = other.Velocity, Visible = see,
+                Held = frame.Held && focused, Alt = frame.Alt && focused, Time = Tick * Dt,
+                Stick = Cap(frame.Move, 1), Qi = Qi[side] / Laws.Qi,
+            };
+        }
+
+        static V Direction(V v) { return v.LengthSquared() < 1e-8f ? V.Zero : V.Normalize(v); }
+
+        // Spells and talismans ------------------------------------------------------------
+
+        void Condense(int side, InputFrame frame)
+        {
+            int k = spells + side;
+            bool pressed = frame.Cast && !castHeld[side];
+            castHeld[side] = frame.Cast;
+            Body ball = spellBody[side];
+            if (ball == null) return;
+            if (B[k] != null)
+            {
+                if (Tick >= spellEnds[side]) Burst(k);
+                return;
+            }
+            V aim = Direction(frame.Aim);
+            if (!pressed || aim == V.Zero || Qi[side] < Laws.SpellCost) return;
+            Qi[side] -= Laws.SpellCost;
+            V room = Laws.Half - new V(ball.Radius);
+            ball.P = V.Clamp(B[side].P + aim, Laws.Center - room, Laws.Center + room);
+            ball.Velocity = B[side].Velocity;
+            B[k] = ball;
+            minds[k].Reset();
+            request[k] = V.Zero;
+            spellEnds[side] = Tick + (int)(Laws.SpellLife / Dt + .5f);
+            Tell(EventKind.Cast, side, k, 0, ball.P, aim, 0);
+        }
+
+        /// <summary>Pushes everything in range outwards, the caster's own things included.</summary>
+        void Burst(int k)
+        {
+            V center = B[k].P;
+            B[k] = null;
+            request[k] = V.Zero;
+            Tell(EventKind.Burst, k & 1, k, 0, center, V.Zero, Laws.BurstSpeed);
+            for (int i = 0; i < B.Length; i++)
+            {
+                Body b = B[i];
+                if (b == null) continue;
+                V away = FromAxis(b.P - center, b.HalfHeight);
+                float distance = away.Length();
+                float strength = 1 - Math.Max(0, distance - b.Radius) / Laws.BurstRange;
+                if (strength <= 0) continue;
+                V direction = distance < 1e-4f ? V.UnitY : away / distance;
+                b.Velocity = Cap(b.Velocity + direction * (Laws.BurstSpeed * strength), i < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
+                if (i >= 2) continue;
+                float damage = Laws.BurstDamage * strength;
+                Hurt(i, k & 1, damage);
+                Report(i, k, center + direction * Math.Max(0, distance - b.Radius), -direction, 0, damage);
+            }
+        }
+
+        /// <summary>All conditions are read before any push lands, so neither side acts first.</summary>
+        void UseCharms(InputFrame a, InputFrame b)
+        {
+            bool see = (B[0].P - B[1].P).LengthSquared() <= Laws.SightRange * Laws.SightRange;
+            foreach (Charm c in charms)
+            {
+                c.Pending = false;
+                if (B[c.Target] == null) { c.Mind.Reset(); continue; }
+                V push = c.Mind.Step(Look(c.Side, c.Target, c.Side == 0 ? a : b, see, Echo[c.Side]));
+                c.Push = Cap(push, c.Target < 2 ? Laws.TalismanPilotPush : Laws.TalismanCarrierPush);
+                c.Pending = c.Mind.Fired && c.Uses > 0 && Tick >= c.ReadyAt && push != V.Zero;
+            }
+            foreach (Charm c in charms)
+            {
+                if (!c.Pending) continue;
+                Body body = B[c.Target];
+                body.Velocity = Cap(body.Velocity + c.Push, c.Target < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
+                c.Uses--;
+                c.ReadyAt = Tick + (int)(Laws.TalismanGap / Dt + .5f);
+                Tell(EventKind.Talisman, c.Side, c.Target, c.Index, body.P, Direction(c.Push), c.Push.Length());
+            }
+        }
+
+        void Tell(EventKind kind, int side, int body, int index, V point, V direction, float strength)
+        {
+            if (EventCount == Events.Length) return;
+            Events[EventCount++] = new WorldEvent { Kind = kind, Side = side, Body = body, Index = index, Point = point, Direction = direction, Strength = strength };
+        }
+
+        void Hurt(int pilot, int source, float damage)
+        {
+            if (damage <= 0) return;
+            if (pilot == source) SelfDamage[pilot] += Math.Min(damage, HP[pilot]);
+            HP[pilot] = Math.Max(0, HP[pilot] - damage);
+            Hits[pilot]++;
         }
 
         // Force and qi --------------------------------------------------------------------
@@ -301,6 +460,7 @@ namespace Mindsea
                     {
                         Body b = B[j];
                         if (b == null) continue;
+                        if (j >= spells && (i & 1) == (j & 1)) continue;    // a spell passes through its owner's things
                         float t = Contact(b.P - a.P, b.Velocity - a.Velocity, a.Radius + b.Radius, a.HalfHeight + b.HalfHeight);
                         if (t < first) { first = t; x = i; y = j; pillar = -1; }
                     }
@@ -332,7 +492,13 @@ namespace Mindsea
                 left -= first;
                 if (x < 0) return;
 
-                if (y < 0)
+                if (x >= spells || y >= spells)
+                {
+                    int otherSpell = x >= spells && y >= spells ? y : -1;
+                    Burst(x >= spells ? x : y);
+                    if (otherSpell >= 0) Burst(otherSpell);
+                }
+                else if (y < 0)
                 {
                     if (pillar >= 0)
                     {
@@ -369,12 +535,7 @@ namespace Mindsea
             if (x < 2 && y >= 2)
             {
                 damage = Math.Max(0, .5f * mu * closing * closing - Laws.DamageThreshold) * Laws.DamageScale;
-                if (damage > 0)
-                {
-                    if (x == (y & 1)) SelfDamage[x] += Math.Min(damage, HP[x]);
-                    HP[x] = Math.Max(0, HP[x] - damage);
-                    Hits[x]++;
-                }
+                Hurt(x, y & 1, damage);
             }
             V push = normal * (Laws.HitBounce * closing * mu);
             p.Velocity = Cap(p.Velocity - push / p.Mass, x < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);

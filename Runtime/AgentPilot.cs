@@ -1,0 +1,26 @@
+using V = System.Numerics.Vector3;
+
+namespace Mindsea
+{
+    /// <summary>
+    /// The keys an agent presses during a battle. It faces the opponent, holds the main key and casts
+    /// while it has qi to spare. All finer judgement lives in the techniques.
+    /// </summary>
+    public static class AgentPilot
+    {
+        const float SpareQi = .5f;
+
+        public static InputFrame Read(Arena w, int side)
+        {
+            V foe = w.B[1 - side].P - w.B[side].P;
+            int spell = w.SpellIndex(side);
+            return new InputFrame
+            {
+                Aim = foe.LengthSquared() < 1e-8f ? V.UnitZ : V.Normalize(foe),
+                Held = true,
+                Cast = spell >= 0 && w.B[spell] == null && w.Qi[side] >= w.Laws.SpellCost + SpareQi * w.Laws.Qi
+                    && foe.LengthSquared() <= w.Laws.SightRange * w.Laws.SightRange,
+            };
+        }
+    }
+}
