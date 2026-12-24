@@ -18,7 +18,7 @@ namespace Mindsea
         Material(string id, float mass, float radius) { Id = id; Mass = mass; Radius = radius; }
 
         public static readonly Material LightSword = new Material("light", 1, .12f);
-        public static readonly Material HeavySword = new Material("heavy", 4, .20f);
+        public static readonly Material HeavySword = new Material("heavy", 3, .20f);
         public static readonly Material Stone = new Material("stone", 4, .30f);
 
         public static Material Find(string id)
@@ -54,14 +54,14 @@ namespace Mindsea
         public float DamageThreshold = 24, DamageScale = .12f;
 
         // Spell: a ball of condensed qi that bursts. The burst fades to nothing at BurstRange.
-        public float SpellCost = 360, SpellGap = 8, SpellLife = 4, SpellMass = .5f, SpellRadius = .25f;
-        public float BurstRange = 3, BurstSpeed = 12, BurstDamage = 8;
+        public float SpellCost = 500, SpellGap = 8, SpellLife = 4, SpellMass = .5f, SpellRadius = .25f;
+        public float BurstRange = 3, BurstSpeed = 9, BurstDamage = 11;
         // Spirit vein, on trial: a pilot alone inside it gains qi faster and wins after holding it for VeinHold seconds.
         public V Vein = new V(0, 2.5f, 0);
         public float VeinRadius = 0, VeinHold = 60, VeinQi = 0;
         // Talisman: one free push each time its condition holds. Speeds are the largest change per push.
         public int TalismanUses = 3;
-        public float TalismanGap = 3, TalismanPilotPush = 8, TalismanCarrierPush = 15;
+        public float TalismanGap = 3, TalismanPilotPush = 8, TalismanCarrierPush = 11;
 
         /// <summary>The published 0.1c experiment. Kept so that its recorded matches can be replayed.</summary>
         public static readonly Laws V01c = new Laws
@@ -75,19 +75,19 @@ namespace Mindsea
 
         /// <summary>
         /// Draft laws for the playable arena, still under discussion. The floor is y = 0.
-        /// Drag makes 10 m/s² settle at 7 m/s, so a pilot stops when the player lets go.
-        /// Qi refills in 13.5 s. The numbers were chosen so that starter fights end within three minutes.
+        /// Drag makes 13 m/s² settle at 7.5 m/s, so a pilot stops when the player lets go.
+        /// Qi refills in 15 s. The numbers were searched so that ten different styles (Tests~/Loadouts) can all win.
         /// </summary>
         public static readonly Laws Draft02 = new Laws
         {
-            Version = "0.2-draft.3",
+            Version = "0.2-draft.4",
             Center = new V(0, 9, 0), Half = new V(18, 9, 18),
             Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
             MatchTicks = 180 * 60,
             PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1,
-            PilotSpeed = 7, PilotAcceleration = 10, PilotDrag = 10f / 7,
-            Qi = 2700, QiRegen = 200, QiRate = 600,
-            Force = 200, ScanRange = 4, DamageThreshold = 8, DamageScale = .14f,
+            PilotSpeed = 7.5f, PilotAcceleration = 13, PilotDrag = 13 / 7.5f,
+            Qi = 3000, QiRegen = 200, QiRate = 1000,
+            Force = 150, CarrierSpeed = 28, ScanRange = 4.2f, DamageThreshold = 10, DamageScale = .05f,
             Sense = 120,
         };
 
