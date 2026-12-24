@@ -3,7 +3,7 @@
 客户端只通过这些类型使用引擎。改动其中任何一个，都要先和 mindsea-arena 约定。
 
 ```csharp
-var world = new Arena(Laws.Draft02, Loadout.FromFiles("初试", files), npcLoadout); // 编译失败或神识超限抛 FormatException，Message 可直接显示
+var world = new Arena(Laws.Draft02, Loadout.FromFiles("初试", files), npcLoadout); // 配置不合规抛 FormatException，Message 列出全部问题，可直接显示
 Spawn.Place(world, 12);                 // 0 号在 -Z 侧，1 号在 +Z 侧
 world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Finished
 ```
@@ -22,7 +22,7 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 
 `InputFrame`：`Aim` 瞄准方向，`Move` 移动（世界坐标，长度不超过 1），`Held` 和 `Alt` 主副键，`Focus` 把按键只发给某个兵器槽位。`Cast` 是施法键的按住状态，引擎自己判断按下的瞬间。
 
-`AgentPilot.Read(world, side)` 返回 Agent 的 `InputFrame`：瞄准对手、按住主键、灵力充足时施法。
+`AgentPilot.Read(world, side, hold)` 返回 Agent 的 `InputFrame`：瞄准对手、按住主键、灵力充足时施法。`hold` 是按住主键的时间比例，默认 1，调低就是更容易的对手。
 
 坐标与 Unity 一致：左手系，+Y 向上，单位米，地面 y = 0。修士的 `P` 在身体中心，脚底在 `P.Y - Radius - HalfHeight`。
 
@@ -42,3 +42,18 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 - `talisman1.<目标>.mind`、`talisman2.<目标>.mind`：目标是 `self`、`spell` 或兵器槽位数字。用 `mindsea/3` 编写，最后两行是 `when 布尔名` 和 `push 向量名`。
 
 兵器槽位必须从 1 开始连续编号。
+
+`loadout.Problems(laws)` 不抛异常，返回全部问题的列表，每条写明文件、行号和原因，空列表表示可以上场。
+
+## 命令行试招
+
+`dotnet run --project Tests~ --` 后面接：
+
+| 命令 | 作用 |
+| --- | --- |
+| `check <配置>` | 列出全部问题和每个文件占用的神识。不合规时退出码为 1 |
+| `duel <配置> <配置>` | 两套互打 6 场（相距 8、12、16 m，双方换位），给出每场的战报 |
+| `duel … --json` | 同样的内容，标准输出只有 JSON |
+| `duel … --trace 文件.csv` | 另把第一场（相距 8 m）写成表格，每 0.1 秒一行，含双方位置、速度、血量、灵力和是否感知到来袭。`a` 是写在前面的配置 |
+| `duel … --hold 0.6` | 前面那套只在 60% 的时间里按住主键，用来看真人操作时是否还管用 |
+| `league <配置> <配置> …` | 所有配置循环对打，给出胜率、时长和伤害来源 |

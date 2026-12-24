@@ -10,14 +10,15 @@ namespace Mindsea
     {
         const float SpareQi = .3f;
 
-        public static InputFrame Read(Arena w, int side)
+        /// <param name="hold">Share of the time the main key is down, in two-second cycles. Lower is an easier opponent.</param>
+        public static InputFrame Read(Arena w, int side, float hold = 1)
         {
             V foe = w.B[1 - side].P - w.B[side].P;
             int spell = w.SpellIndex(side);
             return new InputFrame
             {
                 Aim = foe.LengthSquared() < 1e-8f ? V.UnitZ : V.Normalize(foe),
-                Held = true,
+                Held = (w.Tick + 37 * side) % 120 < hold * 120,
                 Cast = spell >= 0 && w.B[spell] == null && w.Tick >= w.SpellReadyAt[side] && w.Qi[side] >= w.Laws.SpellCost + SpareQi * w.Laws.Qi
                     && foe.LengthSquared() <= w.Laws.SightRange * w.Laws.SightRange,
             };

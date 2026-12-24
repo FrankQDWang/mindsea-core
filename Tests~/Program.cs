@@ -4,7 +4,7 @@ static class Program
 {
     static int Main(string[] args)
     {
-        if (args.Length == 3 && args[0] == "duel") { DuelCommand.Run(args[1], args[2]); return 0; }
+        if (args.Length > 0) return Trials.Run(args);
         try
         {
             Sensors.Check();

@@ -185,5 +185,15 @@ static class ArenaTests
         bool rejected = false;
         try { Mind.Compile("mindsea/1\npush stick"); } catch (FormatException) { rejected = true; }
         Test(rejected, "mindsea/1 does not know the stick");
+
+        var broken = new Loadout("b", new[] { new Weapon(Material.LightSword, "mindsea/2\nspeed num 5\nx add foe speed\npush x") }, "mindsea/3\nwhen held\npush up", null, new[] { new Talisman(2, "mindsea/2\npush up") });
+        var problems = broken.Problems(L);
+        Test(problems.Count == 4 && problems[0].StartsWith("1.light.mind：第 3 行"), "every problem is listed with its file and line");
+        Test(new Loadout("g", new[] { new Weapon(Material.LightSword, Still) }).Problems(L).Count == 0, "a sound loadout has no problems");
+
+        w = World();
+        int held = 0;
+        for (int i = 0; i < 240; i++) { if (AgentPilot.Read(w, 0, .25f).Held) held++; w.Tick++; }
+        Test(held == 60, "an agent can hold the key part of the time");
     }
 }
