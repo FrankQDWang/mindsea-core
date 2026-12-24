@@ -81,6 +81,13 @@ static class ArenaTests
         Run(w, 40, default);
         Test(V.Dot(w.B[2].Velocity, inward) < 0, "a sword passes over the pillar");
 
+        w = World();
+        w.B[0].P = c.Foot + inward * 2 + new V(0, 2, 0);
+        V across = V.Cross(V.UnitY, inward);
+        Run(w, 180, new InputFrame { Move = V.Normalize(across * .5f - inward) });
+        Test(w.SaturatedTicks == 0, "a pilot pushing against a pillar does not freeze the world");
+        Test(Math.Abs(V.Dot(w.B[0].P - c.Foot, across)) > L.PilotRadius, "a pilot slides around a pillar");
+
         w = World(Thrust);
         w.Step(new InputFrame { Aim = V.UnitX, Held = true, Focus = 2 }, default);
         Test(w.B[2].Velocity == V.Zero, "keys reach only the focused weapon");

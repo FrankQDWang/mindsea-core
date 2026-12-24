@@ -194,17 +194,20 @@ namespace Mindsea
         /// <summary>Qi needed to give every weapon its impulse, scaled by s, including the pilot's recoil.</summary>
         float Price(int side, float s)
         {
-            float length = 0, work = 0;
+            float length = 0;
             V recoil = V.Zero;
             for (int k = side + 2; k < B.Length; k += 2)
             {
                 if (B[k] == null) continue;
                 V j = impulse[k] * s;
                 length += j.Length();
-                work += Work(B[k], j);
                 recoil -= j;
             }
-            return 2 * length + work + Work(B[side], recoil);
+            // Summed in the 0.1c order. Another order rounds differently and changes recorded matches.
+            float price = 2 * length;
+            for (int k = side + 2; k < B.Length; k += 2)
+                if (B[k] != null) price += Work(B[k], impulse[k] * s);
+            return price + Work(B[side], recoil);
         }
 
         void Act(int side, InputFrame frame)
@@ -315,7 +318,13 @@ namespace Mindsea
                     for (int c = 0; c < Laws.Pillars.Length; c++)
                     {
                         Pillar column = Laws.Pillars[c];
-                        float t = Contact(a.P - PillarCenter(column), a.Velocity, a.Radius + column.Radius, a.HalfHeight + PillarHalf(column));
+                        V gap = a.P - PillarCenter(column);
+                        float reach = a.HalfHeight + PillarHalf(column);
+                        // A pilot sliding along a pillar keeps a rounding error of inward speed. Taking it for
+                        // a new contact would use up every iteration and freeze the whole step.
+                        V outward = FromAxis(gap, reach);
+                        if (V.Dot(outward, a.Velocity) > -1e-4f * outward.Length()) continue;
+                        float t = Contact(gap, a.Velocity, a.Radius + column.Radius, reach);
                         if (t < first) { first = t; x = i; y = -1; pillar = c; }
                     }
                 }
