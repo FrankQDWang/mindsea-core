@@ -1,24 +1,24 @@
 mindsea/2
 # 追击时预判对手的去向；灵力低于三成就收剑，回到六成五再出手
-speed num 26
+speed num 23.74
 range len foe
 eta ratio range speed
 ahead scale drift eta
 lead add foe ahead
 line unit lead
 strike scale line speed
-above num 1.5
+above num 2.43
 over scale up above
 spot add home over
-ease num 3
+ease num 0.75
 back scale spot ease
 follow add back pilot
-low num 0.3
+low num 0.11
 spent lt qi low
-half num 0.5
+half num 0.33
 mark len r0
 was lt half mark
-high num 0.65
+high num 0.24
 filling lt qi high
 still both was filling
 resting either spent still
@@ -26,6 +26,6 @@ flag select resting up zero
 save0 flag
 want select resting follow strike
 error sub want vel
-gain num 14
+gain num 17.71
 force scale error gain
 push force

@@ -2,17 +2,17 @@ mindsea/2
 # 举剑过顶，蓄满再劈
 # 左键：举到位就劈向对手的去路
 # 松开：举在头顶等着
-lift num 6
+lift num 5.93
 high scale up lift
 perch add home high
-ease num 5.32
+ease num 3.41
 climb scale perch ease
 rest add climb pilot
 # 举到位、灵力够，才劈下一剑
 space len perch
-touch num 0.76
+touch num 0.86
 set lt space touch
-low num 0.13
+low num 0.14
 rich lt low qi
 start both set rich
 armed both start held
@@ -21,7 +21,7 @@ still lt touch mark
 go either armed still
 flag select go foe zero
 save0 flag
-speed num 14.56
+speed num 14.88
 range len foe
 eta ratio range speed
 ahead scale drift eta
@@ -30,6 +30,6 @@ aimed unit lead
 rush scale aimed speed
 want select go rush rest
 error sub want vel
-gain num 53.33
+gain num 43.14
 force scale error gain
 push force

@@ -1,9 +1,9 @@
 mindsea/2
-# 自动走位，不听方向键：绕着对手游走，保持约 5 米，往灵脉靠；对手太远就去占灵脉
+# 自动走位，不听方向键：绕着对手游走，保持约 6 米，往灵脉靠；对手太远就去占灵脉
 # 移动：自动走位，不听方向键
 across cross up foe
 dist len foe
-keep num 5.45
+keep num 5.76
 gap minus dist keep
 slack num 4
 lean ratio gap slack

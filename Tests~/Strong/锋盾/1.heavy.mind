@@ -1,0 +1,40 @@
+mindsea/2
+# 重剑一冲到底，擦过对手后拉开距离，再冲下一剑
+# 左键：按住就一剑接一剑地冲
+# 松开：收剑，飞回身边
+dir unit foe
+rel sub vel drift
+speed dot rel dir
+# 对准对手直冲，横着偏的速度全部纠正掉
+axial scale dir speed
+error sub axial rel
+gain num 136.4
+guide scale error gain
+forward dot vel dir
+top num 24.3
+lack minus top forward
+eager num 6.3
+thrust mul lack eager
+drive scale dir thrust
+sum add drive guide
+# 离对手够远、灵力够，才起下一剑；冲过对手就停。r0 记着正在冲
+dist len foe
+room num 9.8
+far lt room dist
+low num 0.21
+rich lt low qi
+start both far rich
+mark len r0
+half num 0.465
+going lt half mark
+ahead lt half speed
+still both going ahead
+launch either start still
+flag select launch up zero
+save0 flag
+coast select launch sum zero
+# 松开时飞回身边
+rest sub home vel
+back scale rest gain
+force select held coast back
+push force

@@ -4,17 +4,17 @@ mindsea/2
 # 松开：停在身后等着
 between sub foe home
 line unit between
-draw num -3.71
+draw num -3.51
 rear scale line draw
 perch add home rear
-ease num 4.31
+ease num 2.78
 climb scale perch ease
 rest add climb pilot
 # 到位、灵力够，才出下一剑
 space len perch
-touch num 0.65
+touch num 0.87
 set lt space touch
-low num 0.23
+low num 0.24
 rich lt low qi
 start both set rich
 armed both start held
@@ -32,6 +32,6 @@ aimed unit lead
 rush scale aimed speed
 want select go rush rest
 error sub want vel
-gain num 8.75
+gain num 10.77
 force scale error gain
 push force

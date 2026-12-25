@@ -3,20 +3,20 @@ mindsea/2
 # 左键：连续重锤，灵力低了先收
 # 松开：停在头顶等着
 # 右键：收剑挡在准星方向
-speed num 16.66
+speed num 16.04
 range len foe
 toward unit foe
 rush scale toward speed
 cut add rush drift
 # 砸到以后只退开几米，马上再砸
-kick num -1.19
+kick num -0.97
 recoil scale toward kick
 pull add recoil drift
-touch num 0.67
+touch num 0.71
 hit lt range touch
-room num 9
+room num 8.37
 inside lt range room
-low num 0.07
+low num 0.03
 mark len r0
 was lt low mark
 still both inside was
@@ -26,7 +26,7 @@ save0 flag
 fly select backing pull cut
 post select alt aim up
 spot add home post
-ease num 2.18
+ease num 2.11
 back scale spot ease
 rest add back pilot
 spent lt qi low
