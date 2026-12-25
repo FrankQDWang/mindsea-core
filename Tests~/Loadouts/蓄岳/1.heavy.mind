@@ -1,0 +1,35 @@
+mindsea/2
+# 冲上去重砸，碰到就收回身边蓄势，拉开距离再砸下一剑；灵力太低先歇
+speed num 15
+range len foe
+eta ratio range speed
+ahead scale drift eta
+lead add foe ahead
+line unit lead
+strike scale line speed
+above num 0.3
+over scale up above
+spot add home over
+ease num 1.5
+back scale spot ease
+follow add back pilot
+near num 0.9
+touch lt range near
+low num 0.13
+spent lt qi low
+stop either touch spent
+half num 0.5
+mark len r0
+was lt half mark
+room num 4.7
+short lt range room
+wait either short spent
+still both was wait
+resting either stop still
+flag select resting up zero
+save0 flag
+want select resting follow strike
+error sub want vel
+gain num 25
+force scale error gain
+push force
