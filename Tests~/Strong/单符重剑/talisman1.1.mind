@@ -1,16 +1,13 @@
 mindsea/3
 g len foe
-dist num 1.023
+dist num 2.308
 near lt g dist
 dir unit foe
 s dot vel dir
-cut num 8.96
+cut num 10.32
 fast lt cut s
-low num 25.4
-ok lt s low
-hot both ok fast
-go both near hot
-top num 34.726
+go both near fast
+top num 89.518
 goal scale dir top
 coast add goal drift
 boost sub coast vel

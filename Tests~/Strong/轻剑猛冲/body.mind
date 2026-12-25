@@ -2,12 +2,12 @@ mindsea/2
 f unit foe
 d len foe
 side cross f up
-u num 1.1
+u num 0.685
 rise scale up u
 tilt add side rise
-target num 13.851
+target num 19.329
 error minus d target
-k num 0.749
+k num 0.555
 bias mul error k
 rad scale f bias
 orbit add tilt rad

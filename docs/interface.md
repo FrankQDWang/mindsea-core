@@ -44,7 +44,7 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 可选的还有：
 
 - `spell.mind`：灵团怎么飞，写法和兵器相同。
-- `talisman1.<目标>.mind`、`talisman2.<目标>.mind`：目标是 `self`、`spell` 或兵器槽位数字。用 `mindsea/3` 编写，最后两行是 `when 布尔名` 和 `push 向量名`。
+- `talisman1.<目标>.mind`、`talisman2.<目标>.mind`：目标是 `self`、`spell` 或兵器槽位数字。用 `mindsea/3` 编写，最后两行是 `when 布尔名` 和 `push 向量名`。两张符不能贴同一件兵器，否则 `Loadout.Problems` 会报错。
 
 兵器槽位必须从 1 开始连续编号。
 

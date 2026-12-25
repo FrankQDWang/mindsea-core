@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Mindsea;
 using V = System.Numerics.Vector3;
 
@@ -117,6 +118,12 @@ static class ArenaTests
         rejected = false;
         try { Mind.Compile("mindsea/3\npush up"); } catch (FormatException) { rejected = true; }
         Test(rejected, "a talisman needs a condition");
+
+        var pair = new[] { new Weapon(Material.HeavySword, Still), new Weapon(Material.LightSword, Still) };
+        List<string> Bound(int first, int second) => new Loadout("t", pair, null, null, new[] { new Talisman(first, always), new Talisman(second, always) }).Problems(L);
+        var clash = Bound(1, 1);
+        Test(clash.Count == 1 && clash[0].Contains("talisman1.1.mind") && clash[0].Contains("talisman2.1.mind"), "two talismans on one weapon are refused, and both are named");
+        Test(Bound(1, 2).Count == 0 && Bound(Talisman.Self, 1).Count == 0 && Bound(Talisman.Self, Talisman.Self).Count == 0, "talismans on different weapons or on the pilot are allowed");
     }
 
     static void Vein()

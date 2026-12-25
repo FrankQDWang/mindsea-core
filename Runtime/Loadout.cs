@@ -111,13 +111,22 @@ namespace Mindsea
             for (int i = 0; i < Talismans.Length; i++)
             {
                 int target = Talismans[i].Target;
-                string file = "talisman" + (i + 1) + "." + (target == Talisman.Self ? "self" : target == Talisman.Spell ? "spell" : target.ToString()) + ".mind";
+                string file = TalismanFile(i);
                 if (target == Talisman.Spell ? Spell == null : target < 0 || target > Weapons.Length)
                     problems.Add(file + "：这套配置里没有它要贴的" + (target == Talisman.Spell ? "法术" : "兵器"));
+                for (int k = 0; k < i && laws.OneTalismanPerWeapon; k++)
+                    if (target >= 1 && Talismans[k].Target == target)
+                        problems.Add(TalismanFile(k) + " 和 " + file + "：两张符贴在了同一件兵器上。一件兵器只能贴一张，把其中一张改贴自己（self）、法术（spell）或另一件兵器，或者去掉");
                 Check(file, Talismans[i].Script, true);
             }
             if (total > laws.Sense) problems.Add("神识超出上限：用了 " + total + "，上限 " + laws.Sense + "，要减少 " + (total - laws.Sense));
             return problems;
+        }
+
+        string TalismanFile(int i)
+        {
+            int target = Talismans[i].Target;
+            return "talisman" + (i + 1) + "." + (target == Talisman.Self ? "self" : target == Talisman.Spell ? "spell" : target.ToString()) + ".mind";
         }
     }
 }
