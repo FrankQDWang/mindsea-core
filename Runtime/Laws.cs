@@ -55,7 +55,7 @@ namespace Mindsea
 
         // Spell: a ball of condensed qi that bursts. The burst fades to nothing at BurstRange.
         public float SpellCost = 500, SpellGap = 8, SpellLife = 4, SpellMass = .5f, SpellRadius = .25f;
-        public float BurstRange = 3, BurstSpeed = 9, BurstDamage = 8;
+        public float BurstRange = 3, BurstSpeed = 9, BurstDamage = 7;
         // Talisman: one free push each time its condition holds. Speeds are the largest change per push.
         public int TalismanUses = 3;
         public float TalismanGap = 3, TalismanPilotPush = 8, TalismanCarrierPush = 11;
@@ -81,7 +81,7 @@ namespace Mindsea
         /// </summary>
         public static readonly Laws Draft02 = new Laws
         {
-            Version = "0.2-draft.6",
+            Version = "0.2-draft.7",
             Center = new V(0, 9, 0), Half = new V(18, 9, 18),
             Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
             MatchTicks = 180 * 60,
