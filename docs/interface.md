@@ -15,6 +15,11 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | `world.SpellIndex(side)` | 该方灵团的下标，没带法术为 -1。灵团未凝聚时 `world.B[下标]` 为 `null`，战斗中会出现和消失 |
 | `world.SpellReadyAt[side]` | 从哪一个 `Tick` 起可以再次施法 |
 | `world.HP[side]` `world.Qi[side]` | 生命、灵力 |
+| `world.Winner` | 胜方 0 或 1，平手为 -1。`world.Finished` 之后就是最终结果。不要自己比血量，占满灵脉的一方血少也算赢 |
+| `world.VeinHeld[side]` | 该方累计独占灵脉的步数，满 `world.Laws.VeinTicks` 就赢。除以 60 是秒数 |
+| `world.VeinHolder` | 现在独占灵脉的一方，无人或双方都在时为 -1 |
+| `world.InVein(side)` | 该方现在是否在灵脉里。双方都在就是争夺中，谁都不计时 |
+| `world.Laws.Vein` `world.Laws.VeinRadius` | 灵脉的球心和半径，用来画范围。`VeinTicks` 为 0 表示没有灵脉 |
 | `world.MoveCommand[side]` | 本步的移动指令，用来选动作 |
 | `world.Impacts[0..ImpactCount]` | 本步的接触，用来触发特效和受击动作。`Other` 为 -1 表示墙或石柱。灵团炸伤修士时 `Speed` 为 0，`Other` 是灵团下标 |
 | `world.Events[0..EventCount]` | 本步事件：`Cast` 凝聚、`Burst` 炸开、`Talisman` 符咒触发。含所属方 `Side`、物体 `Body`、符咒序号 `Index`（从 0 起）、位置 `Point`、方向 `Direction`、强度 `Strength`（m/s） |
@@ -34,7 +39,7 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 
 ## 功法文件
 
-一套配置是一个文件夹：`1.light.mind`、`2.heavy.mind`、`body.mind`，数字是槽位，中间是材质。`mindsea/2` 比 `mindsea/1` 多两个输入：`stick`（玩家的移动指令）和 `qi`（剩余灵力比例，0 到 1）。
+一套配置是一个文件夹：`1.light.mind`、`2.heavy.mind`、`body.mind`，数字是槽位，中间是材质。`mindsea/2` 比 `mindsea/1` 多三个输入：`stick`（玩家的移动指令）、`qi`（剩余灵力比例，0 到 1）和 `vein`（从这里指向灵脉中心的向量）。输入的名字不能再拿来给自己的行命名。
 
 可选的还有：
 
@@ -52,9 +57,9 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | 命令 | 作用 |
 | --- | --- |
 | `check <配置>` | 列出全部问题和每个文件占用的神识。不合规时退出码为 1 |
-| `duel <配置> <配置>` | 两套互打 6 场（相距 8、12、16 m，双方换位），给出每场的战报 |
+| `duel <配置> <配置>` | 两套互打 6 场（相距 8、12、16 m，双方换位），给出每场的战报。`End` 是结束方式：`knockout` 打倒、`vein` 占满灵脉、`time` 时间到 |
 | `duel … --json` | 同样的内容，标准输出只有 JSON |
-| `duel … --trace 文件.csv` | 另把第一场（相距 8 m）写成表格，每 0.1 秒一行，含双方位置、速度、血量、灵力和是否感知到来袭。`a` 是写在前面的配置 |
+| `duel … --trace 文件.csv` | 另把第一场（相距 8 m）写成表格，每 0.1 秒一行，含双方位置、速度、血量、灵力、独占灵脉的秒数和是否感知到来袭。`a` 是写在前面的配置 |
 | `duel … --hold 0.6` | 前面那套只在 60% 的时间里按住主键，用来看真人操作时是否还管用 |
 | `league <配置> <配置> …` | 所有配置循环对打，给出胜率、时长和伤害来源 |
 

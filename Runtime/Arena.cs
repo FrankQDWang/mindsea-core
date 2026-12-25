@@ -66,6 +66,8 @@ namespace Mindsea
         public int EventCount;
         /// <summary>The first tick at which each side may cast again.</summary>
         public readonly int[] SpellReadyAt = new int[2];
+        /// <summary>Steps each side has spent as the only pilot inside the vein. Laws.VeinTicks of them win.</summary>
+        public readonly int[] VeinHeld = new int[2];
 
         // Diagnostics. Techniques cannot read any of these.
         public readonly Sample[] Echo = new Sample[2];
@@ -169,7 +171,27 @@ namespace Mindsea
             return cost;
         }
 
-        public bool Finished { get { return Tick >= Laws.MatchTicks || HP[0] <= 0 || HP[1] <= 0; } }
+        public bool Finished { get { return Tick >= Laws.MatchTicks || HP[0] <= 0 || HP[1] <= 0 || HoldsVein(0) || HoldsVein(1); } }
+
+        /// <summary>The side that wins if the battle ends now, or -1 for a draw. A fallen pilot loses, then a held vein wins, then more life.</summary>
+        public int Winner
+        {
+            get
+            {
+                if (HP[0] > 0 && HP[1] > 0)
+                    for (int side = 0; side < 2; side++) if (HoldsVein(side)) return side;
+                float lead = HP[0] - HP[1];
+                return Math.Abs(lead) <= .01f ? -1 : lead > 0 ? 0 : 1;
+            }
+        }
+
+        bool HoldsVein(int side) { return Laws.VeinTicks > 0 && VeinHeld[side] >= Laws.VeinTicks; }
+
+        /// <summary>The side alone in the vein now, or -1 when it is empty or both are inside.</summary>
+        public int VeinHolder { get { return InVein(0) == InVein(1) ? -1 : InVein(0) ? 0 : 1; } }
+
+        /// <summary>Whether this pilot's center is inside the vein.</summary>
+        public bool InVein(int side) { return Laws.VeinTicks > 0 && (B[side].P - Laws.Vein).LengthSquared() <= Laws.VeinRadius * Laws.VeinRadius; }
 
         public void Step(InputFrame a, InputFrame b)
         {
@@ -183,6 +205,8 @@ namespace Mindsea
             Act(0, a);
             Act(1, b);
             Sweep();
+            int holder = VeinHolder;
+            if (holder >= 0) VeinHeld[holder]++;
             Tick++;
         }
 
@@ -244,6 +268,7 @@ namespace Mindsea
                 Aim = Direction(frame.Aim), Foe = other.P - carrier.P, Drift = other.Velocity, Visible = see,
                 Held = frame.Held && focused, Alt = frame.Alt && focused, Time = Tick * Dt,
                 Stick = Cap(frame.Move, 1), Qi = Qi[side] / Laws.Qi,
+                Vein = Laws.Vein - carrier.P,
             };
         }
 

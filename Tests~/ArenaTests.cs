@@ -119,6 +119,36 @@ static class ArenaTests
         Test(rejected, "a talisman needs a condition");
     }
 
+    static void Vein()
+    {
+        var w = World();
+        w.B[0].P = L.Vein; w.B[1].P = L.Vein + V.UnitX * (L.VeinRadius + .5f);
+        Test(w.InVein(0) && !w.InVein(1) && w.VeinHolder == 0, "the vein has an edge");
+        Run(w, 60, default);
+        Test(w.VeinHeld[0] == 60 && w.VeinHeld[1] == 0, "being alone in the vein counts");
+        w.B[1].P = L.Vein + V.UnitX * 2;
+        Test(w.InVein(1) && w.VeinHolder == -1, "nobody holds a shared vein");
+        Run(w, 60, default);
+        Test(w.VeinHeld[0] == 60 && w.VeinHeld[1] == 0, "a shared vein counts for nobody");
+        w.B[0].P = L.Vein + V.UnitX * 10;
+        Run(w, 60, default);
+        Test(w.VeinHeld[0] == 60 && w.VeinHeld[1] == 60, "time in the vein is kept after leaving");
+
+        w.VeinHeld[1] = L.VeinTicks - 1;
+        w.HP[1] = 1;
+        Test(!w.Finished && w.Winner == 0, "life decides until the vein is won");
+        Run(w, 1, default);
+        Test(w.Finished && w.Winner == 1, "holding the vein wins with less life");
+        w.HP[1] = 0;
+        Test(w.Winner == 0, "a fallen pilot cannot win by the vein");
+
+        w = World(body: "mindsea/2\npush vein");
+        Run(w, 2, default);
+        Test(V.Dot(w.MoveCommand[0], L.Vein - w.B[0].P) > 0, "a technique can head for the vein");
+        var old = new Arena(Still.Replace("/2", "/1"), Still.Replace("/2", "/1"), Still.Replace("/2", "/1"), Still.Replace("/2", "/1"));
+        Test(!old.InVein(0) && !old.Finished, "0.1c has no vein");
+    }
+
     public static void Check()
     {
         var w = World();
@@ -180,6 +210,7 @@ static class ArenaTests
         w = World(body: "mindsea/2\npush stick");
         w.Step(new InputFrame { Move = V.UnitX }, default);
         Test(w.MoveCommand[0] == V.UnitX, "a body technique can read the stick");
+        Vein();
         Spells();
         Talismans();
         bool rejected = false;

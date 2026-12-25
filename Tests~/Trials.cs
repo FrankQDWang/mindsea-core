@@ -89,6 +89,8 @@ static class Trials
         public List<BurstReport> Bursts { get; } = new List<BurstReport>();
         /// <summary>When each talisman went off, one list per talisman.</summary>
         public List<float>[] Talismans { get; set; }
+        /// <summary>Seconds spent as the only pilot in the vein.</summary>
+        public float VeinHeld { get; set; }
         public float AverageQi { get; set; }
         /// <summary>Share of the fight with less than 5% qi.</summary>
         public float OutOfQi { get; set; }
@@ -101,6 +103,8 @@ static class Trials
         public string Winner { get; set; }
         /// <summary>False when time ran out.</summary>
         public bool Finished { get; set; }
+        /// <summary>"knockout", "vein" or "time".</summary>
+        public string End { get; set; }
         public float Seconds { get; set; }
         public float AverageDistance { get; set; }
         public float InSight { get; set; }
@@ -187,6 +191,7 @@ static class Trials
         {
             SideReport side = sides[s];
             side.Life = MathF.Round(w.HP[s], 1);
+            side.VeinHeld = MathF.Round(w.VeinHeld[s] / 60f, 1);
             side.SelfDamage = MathF.Round(side.SelfDamage, 1);
             side.SpellDamage = MathF.Round(side.SpellDamage, 1);
             side.AverageQi = MathF.Round(side.AverageQi / w.Tick, 2);
@@ -201,12 +206,12 @@ static class Trials
                 weapon.ClosestMiss = float.IsNaN(weapon.ClosestMiss) ? -1 : MathF.Round(weapon.ClosestMiss, 2);
             }
         }
-        float lead = w.HP[seat] - w.HP[1 - seat];
+        bool fell = w.HP[0] <= 0 || w.HP[1] <= 0, vein = w.VeinHeld.Max() >= Laws.VeinTicks;
         return new FightReport
         {
             Distance = distance, Seat = seat, Seconds = MathF.Round(w.Tick / 60f, 1),
-            Winner = Math.Abs(lead) <= .01f ? "" : lead > 0 ? a.Name : b.Name,
-            Finished = w.HP[0] <= 0 || w.HP[1] <= 0,
+            Winner = w.Winner < 0 ? "" : w.Winner == seat ? a.Name : b.Name,
+            Finished = fell || vein, End = fell ? "knockout" : vein ? "vein" : "time",
             AverageDistance = MathF.Round((float)(apart / w.Tick), 1), InSight = MathF.Round((float)sight / w.Tick, 2),
             Sides = new[] { sides[seat], sides[1 - seat] },
         };
@@ -240,7 +245,7 @@ static class Trials
         {
             int side = n == 0 ? seat : 1 - seat;
             string who = n == 0 ? "a" : "b";
-            Add(who, ("hp", w.HP[side]), ("qi", w.Qi[side]), ("incoming", w.Echo[side].Valid ? 1 : 0));
+            Add(who, ("hp", w.HP[side]), ("qi", w.Qi[side]), ("vein", w.VeinHeld[side] / 60f), ("incoming", w.Echo[side].Valid ? 1 : 0));
             for (int k = side; k < w.B.Length; k += 2)
             {
                 bool weapon = k >= 2 && k < 2 + 2 * w.WeaponSlots;
@@ -275,10 +280,10 @@ static class Trials
         if (json) { Console.WriteLine(JsonSerializer.Serialize(fights, Json)); return 0; }
         foreach (FightReport f in fights)
         {
-            Console.WriteLine($"{f.Distance} m，换位 {f.Seat}：{(f.Winner == "" ? "平手" : f.Winner + " 胜")}，{f.Seconds} 秒{(f.Finished ? "" : "（时间到）")}，平均相距 {f.AverageDistance} m，互相可见 {f.InSight:P0}");
+            Console.WriteLine($"{f.Distance} m，换位 {f.Seat}：{(f.Winner == "" ? "平手" : f.Winner + " 胜")}，{f.Seconds} 秒{(f.End == "time" ? "（时间到）" : f.End == "vein" ? "（占满灵脉）" : "")}，平均相距 {f.AverageDistance} m，互相可见 {f.InSight:P0}");
             foreach (SideReport s in f.Sides)
             {
-                Console.WriteLine($"  {s.Name}：剩 {s.Life} 血，灵力平均 {s.AverageQi:P0}、见底 {s.OutOfQi:P0}，法术 {s.Casts} 次伤 {s.SpellDamage}，符咒触发 {string.Join("/", s.Talismans.Select(t => t.Count))}，误伤自己 {s.SelfDamage}");
+                Console.WriteLine($"  {s.Name}：剩 {s.Life} 血，独占灵脉 {s.VeinHeld} 秒，灵力平均 {s.AverageQi:P0}、见底 {s.OutOfQi:P0}，法术 {s.Casts} 次伤 {s.SpellDamage}，符咒触发 {string.Join("/", s.Talismans.Select(t => t.Count))}，误伤自己 {s.SelfDamage}");
                 foreach (WeaponReport w in s.Weapons)
                     Console.WriteLine($"    {w.File}：命中 {w.Hits} 次伤 {w.Damage}，擦过 {w.NearMisses} 次{(w.ClosestMiss < 0 ? "" : $"（最近 {w.ClosestMiss} m，平均速度 {w.AverageSpeedNearFoe} m/s）")}，失控 {w.OutOfControl:P0}");
                 if (s.Wounds.Count > 0)
@@ -302,7 +307,7 @@ static class Trials
                 float spell = sides.Sum(s => s.SpellDamage), sword = sides.Sum(s => s.Weapons.Sum(w => w.Damage)), own = sides.Sum(s => s.SelfDamage);
                 float total = Math.Max(1, spell + sword + own);
                 float biggest = sides.SelectMany(s => s.Wounds).Select(h => h.Damage).DefaultIfEmpty().Max();
-                Console.WriteLine($"{all[i].Name} 对 {all[j].Name}：{(i == j ? "同套" : $"胜率 {won:P0}")}，{fights.Min(f => f.Seconds):F0}-{fights.Max(f => f.Seconds):F0} 秒，拖满 {fights.Count(f => !f.Finished)}/{fights.Count}，伤害来自兵器 {sword / total:P0}、法术 {spell / total:P0}、误伤 {own / total:P0}，最重一击 {biggest:F0}");
+                Console.WriteLine($"{all[i].Name} 对 {all[j].Name}：{(i == j ? "同套" : $"胜率 {won:P0}")}，{fights.Min(f => f.Seconds):F0}-{fights.Max(f => f.Seconds):F0} 秒，拖满 {fights.Count(f => !f.Finished)}/{fights.Count}，占灵脉取胜 {fights.Count(f => f.End == "vein")}/{fights.Count}，伤害来自兵器 {sword / total:P0}、法术 {spell / total:P0}、误伤 {own / total:P0}，最重一击 {biggest:F0}");
             }
         Console.WriteLine("总胜率：" + string.Join("，", all.Select((l, i) => new { l.Name, Rate = wins[i] / (all.Length - 1) }).OrderByDescending(x => x.Rate).Select(x => $"{x.Name} {x.Rate:P0}")));
         return 0;
