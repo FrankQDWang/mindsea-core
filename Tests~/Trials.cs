@@ -21,10 +21,11 @@ static class Trials
         try
         {
             var dirs = new List<string>();
-            bool json = false;
+            bool json = false, walk = false;
             for (int i = 1; i < args.Length; i++)
             {
                 if (args[i] == "--json") json = true;
+                else if (args[i] == "--walk") walk = true;
                 else if (args[i] == "--trace" && i + 1 < args.Length) trace = args[++i];
                 else if (args[i] == "--hold" && i + 1 < args.Length && float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out hold)) i++;
                 else dirs.Add(args[i]);
@@ -32,13 +33,14 @@ static class Trials
             if (args[0] == "check" && dirs.Count == 1) return Check(dirs[0]);
             if (args[0] == "duel" && dirs.Count == 2) return Duel(dirs[0], dirs[1], json);
             if (args[0] == "league" && dirs.Count >= 2) return League(dirs);
+            if (args[0] == "skill" && dirs.Count >= 2) return Skill.Run(dirs.Select(Load).ToList(), 96, walk);
         }
         catch (Exception e) when (e is FormatException || e is IOException)
         {
             Console.Error.WriteLine(e.Message);
             return 1;
         }
-        Console.Error.WriteLine("check <配置>\nduel <配置> <配置> [--json] [--trace 文件.csv] [--hold 0.6]\nleague <配置> <配置> ...");
+        Console.Error.WriteLine("check <配置>\nduel <配置> <配置> [--json] [--trace 文件.csv] [--hold 0.6]\nleague <配置> <配置> ...\nskill <配置> <配置> ... [--walk]");
         return 2;
     }
 
