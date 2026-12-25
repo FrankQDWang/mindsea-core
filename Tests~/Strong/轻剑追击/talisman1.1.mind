@@ -1,0 +1,16 @@
+mindsea/3
+range len foe
+reach num 45
+close lt range reach
+late num 0.16
+ahead scale drift late
+lead add foe ahead
+line unit lead
+going dot vel line
+swift num 30
+slow lt going swift
+ready both close slow
+power num 11
+dash scale line power
+when ready
+push dash

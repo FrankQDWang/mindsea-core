@@ -1,0 +1,18 @@
+mindsea/3
+u unit foe
+rv sub vel drift
+closing dot rv u
+threshold num 6.21
+fast lt threshold closing
+self len home
+start num 1.482
+fresh lt self start
+ready either fast fresh
+go both ready visible
+speed num 36
+rush scale u speed
+acc sub rush rv
+half num 0.562
+step scale acc half
+when go
+push step

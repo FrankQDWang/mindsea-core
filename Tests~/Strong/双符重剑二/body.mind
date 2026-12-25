@@ -1,0 +1,21 @@
+mindsea/2
+u unit foe
+tangent cross u up
+d len foe
+range num 23.755
+delta minus d range
+radial scale u delta
+transverse num 2.9
+side scale tangent transverse
+move add side radial
+to unit vein
+back select visible move to
+away sub zero offset
+flee unit away
+default unit back
+factor num 2.35
+dodge scale flee factor
+step add default dodge
+act select incoming step back
+out select alt stick act
+push out

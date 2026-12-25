@@ -1,0 +1,17 @@
+mindsea/3
+axis unit foe
+rel sub vel drift
+close dot rel axis
+z num -0.138
+start lt z close
+threshold num 5.401
+fast lt threshold close
+range len foe
+far lt threshold range
+launch both start far
+fire either launch fast
+top num 40.969
+v scale axis top
+fix sub v rel
+when fire
+push fix

@@ -1,0 +1,33 @@
+mindsea/2
+axis unit foe
+rel sub vel drift
+close dot rel axis
+dist len foe
+outgoing num -0.35
+depart lt close outgoing
+limit num 4.156
+near lt dist limit
+bounce both near depart
+speed num 18
+exit num -7.425
+fast num 15.309
+rush lt fast close
+burst num 0.763
+retain plus close burst
+finish scale axis retain
+drive scale axis speed
+attack select rush finish drive
+leave scale axis exit
+go select bounce leave attack
+error sub go rel
+orth scale axis close
+lateral sub orth rel
+priority num 3.229
+steer scale lateral priority
+correct add error steer
+coast select rush error correct
+gain num 33.718
+force scale coast gain
+recall sub home vel
+out select visible force recall
+push out
