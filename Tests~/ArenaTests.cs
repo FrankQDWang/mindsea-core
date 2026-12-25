@@ -240,6 +240,66 @@ static class ArenaTests
         Test(jams > 0 && stuck == 0, "no crowd can stop the world");
     }
 
+    static string Folder([System.Runtime.CompilerServices.CallerFilePath] string file = "") { return System.IO.Path.GetDirectoryName(file); }
+
+    // Asking what a technique would answer must be right, and must not disturb the fight.
+    static void Asking()
+    {
+        string root = System.IO.Path.Combine(Folder(), "Loadouts"), strong = System.IO.Path.Combine(Folder(), "Strong");
+        var kits = new List<string>(System.IO.Directory.GetDirectories(root));
+        kits.AddRange(System.IO.Directory.GetDirectories(strong));
+        kits.Sort(StringComparer.Ordinal);
+        var field = typeof(Arena).GetField("request", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        bool same = true, right = true;
+        int answers = 0, differ = 0;
+        for (int n = 0; n < kits.Count; n++)
+        {
+            Loadout a = Trials.Load(kits[n]), b = Trials.Load(kits[(n * 5 + 3) % kits.Count]);
+            Arena quiet = new Arena(L, a, b), asked = new Arena(L, a, b);
+            Spawn.Place(quiet, 8 + n % 9);
+            Spawn.Place(asked, 8 + n % 9);
+            var request = (V[])field.GetValue(asked);
+            var guess = new V[asked.B.Length];
+            var random = new Random(n);
+            InputFrame x = default, y = default;
+            while (!quiet.Finished && quiet.Tick < 3600)
+            {
+                if (quiet.Tick % 20 == 0)
+                {
+                    x = AgentPilot.Read(quiet, 0);
+                    y = AgentPilot.Read(quiet, 1);
+                    x.Alt = random.Next(2) == 0; y.Alt = random.Next(2) == 0;
+                    x.Held = random.Next(4) > 0; y.Held = random.Next(4) > 0;
+                    if (random.Next(2) == 0) x.Move = new V((float)random.NextDouble() - .5f, 0, (float)random.NextDouble() - .5f);
+                }
+                bool due = asked.Tick % 2 == 0;
+                for (int k = 0; k < guess.Length; k++)
+                {
+                    InputFrame frame = k % 2 == 0 ? x : y, other = frame;
+                    other.Alt = !other.Alt;
+                    guess[k] = asked.Ask(k, frame);
+                    if (guess[k] != asked.Ask(k, other)) differ++;
+                }
+                quiet.Step(x, y);
+                asked.Step(x, y);
+                bool spell = Happened(asked, EventKind.Cast) || Happened(asked, EventKind.Burst);
+                for (int k = 0; k < guess.Length; k++)
+                {
+                    same &= quiet.B[k] == null ? asked.B[k] == null : asked.B[k] != null && quiet.B[k].P == asked.B[k].P && quiet.B[k].Velocity == asked.B[k].Velocity;
+                    if (!due || spell || k >= 2 && asked.B[k] == null) continue;
+                    right &= guess[k] == request[k];
+                    answers++;
+                }
+                same &= quiet.HP[0] == asked.HP[0] && quiet.HP[1] == asked.HP[1] && quiet.Qi[0] == asked.Qi[0] && quiet.Qi[1] == asked.Qi[1];
+            }
+            same &= quiet.Tick == asked.Tick && quiet.ReadSteps[0] == asked.ReadSteps[0] && quiet.ReadSteps[1] == asked.ReadSteps[1];
+        }
+        Console.WriteLine("   " + answers + " answers compared, the second key changed " + differ);
+        Test(same, "asking a technique leaves the fight exactly as it was");
+        Test(right && answers > 10000 && differ > 0, "the answer is the one the next step uses");
+        Test(World().Ask(0, default) == V.Zero, "a pilot without a technique answers nothing");
+    }
+
     public static void Check()
     {
         var w = World();
@@ -302,6 +362,7 @@ static class ArenaTests
         w.Step(new InputFrame { Move = V.UnitX }, default);
         Test(w.MoveCommand[0] == V.UnitX, "a body technique can read the stick");
         Jams();
+        Asking();
         Vein();
         Spells();
         Talismans();

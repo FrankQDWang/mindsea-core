@@ -29,6 +29,8 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 
 `AgentPilot.Read(world, side, hold)` 返回 Agent 的 `InputFrame`：瞄准对手、按住主键、灵力充足时施法。`hold` 是按住主键的时间比例，默认 1，调低就是更容易的对手。
 
+`world.Ask(body, frame)` 返回 `B[body]` 的功法在下一步会对这份输入给出的推力，只读，不影响战斗，也不改功法的记忆。分别用按住和不按副键的 `frame` 各问一次，结果相同，就说明副键此刻不起作用。没有功法、物体不在或已失去控制时返回零。下一步里灵团的凝聚和炸开不计入。功法每两步执行一次，在不执行的那一步问，得到的是“现在执行会怎样”。
+
 坐标与 Unity 一致：左手系，+Y 向上，单位米，地面 y = 0。修士的 `P` 在身体中心，脚底在 `P.Y - Radius - HalfHeight`。
 
 ## 约束

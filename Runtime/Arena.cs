@@ -262,6 +262,25 @@ namespace Mindsea
             }
         }
 
+        /// <summary>
+        /// What the technique of B[body] would answer in the coming Step to this frame, with nothing changed by asking.
+        /// Zero when there is no technique, or when the body is out of its pilot's control. A spell that
+        /// condenses or bursts in that Step is not counted. Techniques answer on even ticks only; on an odd tick this is the answer they would give now.
+        /// </summary>
+        public V Ask(int body, InputFrame frame)
+        {
+            int side = body & 1;
+            if (minds[body] == null || B[body] == null) return V.Zero;
+            V reach = B[side].P - B[body].P;
+            if (body >= 2 && (reach.LengthSquared() > Laws.LinkRange * Laws.LinkRange || Qi[side] <= 0)) return V.Zero;
+            Sample sample = Echo[side];
+            if (Tick % 6 == 0) sample = Mute[side] ? default(Sample) : Scan(side);
+            if (sample.Valid) sample.Age = (Tick % 6) * Dt;
+            if (body < 2 && BodySensorOff[side]) sample = default(Sample);
+            bool see = (B[side].P - B[1 - side].P).LengthSquared() <= Laws.SightRange * Laws.SightRange;
+            return minds[body].Ask(Look(side, body, frame, see, sample));
+        }
+
         View Look(int side, int k, InputFrame frame, bool see, Sample sample)
         {
             Body me = B[side], other = B[1 - side], carrier = B[k];

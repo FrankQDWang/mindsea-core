@@ -159,5 +159,11 @@ namespace Mindsea {
             val[12]=x;val[13]=y;
             return result;
         }
+        /// <summary>What Step would answer to this view. The saved registers stay as they are.</summary>
+        public V Ask(View v){
+            V x=val[12],y=val[13],result=Step(v);
+            val[12]=x;val[13]=y;
+            return result;
+        }
     }
 }

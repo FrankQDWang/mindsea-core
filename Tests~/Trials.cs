@@ -44,7 +44,7 @@ static class Trials
         return 2;
     }
 
-    static Loadout Load(string dir)
+    public static Loadout Load(string dir)
     {
         return Loadout.FromFiles(Path.GetFileName(Path.TrimEndingDirectorySeparator(dir)), Directory.GetFiles(dir)
             .Select(f => new KeyValuePair<string, string>(Path.GetFileName(f), File.ReadAllText(f))));
