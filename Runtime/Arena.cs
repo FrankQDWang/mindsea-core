@@ -60,7 +60,7 @@ namespace Mindsea
         public readonly Body[] B;
         public readonly float[] Qi, HP;
         public int Tick;
-        public readonly Impact[] Impacts = new Impact[12];
+        public readonly Impact[] Impacts = new Impact[32];
         public int ImpactCount;
         public readonly WorldEvent[] Events = new WorldEvent[8];
         public int EventCount;
@@ -79,7 +79,11 @@ namespace Mindsea
         public readonly int[] BodyReads = new int[2];
         public readonly V[] MoveCommand = new V[2];
         public readonly float[] LastScale = new float[2];
-        public int CrossContacts, SaturatedTicks;
+        public int CrossContacts;
+        /// <summary>Steps in which something was caught between others and had to be settled.</summary>
+        public int JammedTicks;
+        /// <summary>Steps that lost time because their contacts never ended. Should stay 0.</summary>
+        public int SaturatedTicks;
 
         readonly Mind[] minds;
         readonly V[] request, impulse;
@@ -466,10 +470,26 @@ namespace Mindsea
         static V PillarCenter(Pillar c) { return c.Foot + new V(0, c.Height * .5f, 0); }
         static float PillarHalf(Pillar c) { return Math.Max(0, c.Height * .5f - c.Radius); }
 
+        /// <summary>One pair that touched during this step. Y is -1 for walls and pillars.</summary>
+        struct Touch
+        {
+            public int X, Y, Pillar, Count;
+            public V Normal;    // from X towards the other
+            public float Push;
+        }
+        readonly Touch[] touches = new Touch[MostContacts];
+        int touchCount;
+
+        // The first 12 contacts of a step all bounce. A pair that is still at it after that is jammed: something is caught
+        // between two others and would bounce ever faster without the step ever ending. Those pairs are settled instead.
+        const int FreeContacts = 12, MostContacts = 64;
+
         void Sweep()
         {
             float left = Dt;
-            for (int iteration = 0; iteration < 12 && left > 0; iteration++)
+            bool jammed = false;
+            touchCount = 0;
+            for (int iteration = 0; iteration < MostContacts && left > 0; iteration++)
             {
                 float first = left;
                 int x = -1, y = -1, pillar = -1;
@@ -529,11 +549,64 @@ namespace Mindsea
                         if (away.LengthSquared() < 1e-10f) { SaturatedTicks++; return; }
                         wall = -V.Normalize(away);
                     }
-                    HitStatic(x, wall);
+                    if (Touched(x, -1, pillar, wall) > 2 && iteration >= FreeContacts) { if (!jammed) JammedTicks++; jammed = true; Settle(); }
+                    else HitStatic(x, wall);
                 }
-                else if (!HitBody(x, y)) { SaturatedTicks++; return; }
+                else
+                {
+                    V d = FromAxis(B[y].P - B[x].P, B[x].HalfHeight + B[y].HalfHeight);
+                    if (d.LengthSquared() < 1e-10f) { SaturatedTicks++; return; }
+                    V normal = V.Normalize(d);
+                    if (Touched(x, y, -1, normal) > 2 && iteration >= FreeContacts) { if (!jammed) JammedTicks++; jammed = true; Settle(); }
+                    else HitBody(x, y, normal);
+                }
             }
             if (left > 0) SaturatedTicks++;
+        }
+
+        /// <summary>Notes a contact and returns how often this pair has touched in this step.</summary>
+        int Touched(int x, int y, int pillar, V normal)
+        {
+            for (int i = 0; i < touchCount; i++)
+            {
+                if (touches[i].X != x || touches[i].Y != y || touches[i].Pillar != pillar) continue;
+                if (y < 0 && pillar < 0 && V.Dot(touches[i].Normal, normal) < .5f) continue;    // another wall
+                touches[i].Normal = normal;
+                return ++touches[i].Count;
+            }
+            touches[touchCount++] = new Touch { X = x, Y = y, Pillar = pillar, Normal = normal, Count = 1 };
+            return 1;
+        }
+
+        /// <summary>
+        /// Lets every pair that touched repeatedly part at 1 cm/s, by the smallest pushes along their normals that do so.
+        /// Sliding is kept, momentum is kept, and nothing is wounded.
+        /// </summary>
+        void Settle()
+        {
+            const float part = .01f;
+            for (int i = 0; i < touchCount; i++) touches[i].Push = 0;
+            for (int round = 0; round < 500; round++)
+            {
+                float worst = 0;
+                for (int i = 0; i < touchCount; i++)
+                {
+                    Touch t = touches[i];
+                    if (t.Count < 2) continue;
+                    Body a = B[t.X], b = t.Y < 0 ? null : B[t.Y];
+                    float closing = V.Dot(t.Normal, b == null ? a.Velocity : a.Velocity - b.Velocity) + part;
+                    float ease = 1 / a.Mass + (b == null ? 0 : 1 / b.Mass);
+                    float push = Math.Max(0, t.Push + closing / ease);
+                    float change = push - t.Push;
+                    touches[i].Push = push;
+                    a.Velocity -= t.Normal * (change / a.Mass);
+                    if (b != null) b.Velocity += t.Normal * (change / b.Mass);
+                    worst = Math.Max(worst, Math.Abs(change) * ease);
+                }
+                if (worst < 1e-4f) break;
+            }
+            for (int i = 0; i < B.Length; i++)
+                if (B[i] != null) B[i].Velocity = Cap(B[i].Velocity, i < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
         }
 
         void HitStatic(int x, V wall)
@@ -544,12 +617,9 @@ namespace Mindsea
             Report(x, -1, p.P + wall * p.Radius, -wall, speed, 0);
         }
 
-        bool HitBody(int x, int y)
+        void HitBody(int x, int y, V normal)
         {
             Body p = B[x], q = B[y];
-            V d = FromAxis(q.P - p.P, p.HalfHeight + q.HalfHeight);
-            if (d.LengthSquared() < 1e-10f) return false;
-            V normal = V.Normalize(d);
             float closing = V.Dot(normal, p.Velocity - q.Velocity);
             float mu = p.Mass * q.Mass / (p.Mass + q.Mass);
             if (x >= 2 && (x & 1) != (y & 1)) CrossContacts++;
@@ -563,7 +633,6 @@ namespace Mindsea
             p.Velocity = Cap(p.Velocity - push / p.Mass, x < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
             q.Velocity = Cap(q.Velocity + push / q.Mass, y < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
             Report(x, y, q.P - normal * q.Radius, normal, closing, damage);
-            return true;
         }
 
         void Report(int body, int other, V point, V normal, float speed, float damage)

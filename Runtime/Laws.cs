@@ -81,7 +81,7 @@ namespace Mindsea
         /// </summary>
         public static readonly Laws Draft02 = new Laws
         {
-            Version = "0.2-draft.8",
+            Version = "0.2-draft.9",
             Center = new V(0, 9, 0), Half = new V(18, 9, 18),
             Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
             MatchTicks = 180 * 60,

@@ -149,6 +149,90 @@ static class ArenaTests
         Test(!old.InVein(0) && !old.Finished, "0.1c has no vein");
     }
 
+    // Whether body k starts free of the pillars and of the bodies before it.
+    static bool Clear(Arena w, int k)
+    {
+        Body a = w.B[k];
+        foreach (Pillar c in L.Pillars)
+        {
+            V d = a.P - c.Foot;
+            if (new V(d.X, 0, d.Z).Length() < a.Radius + c.Radius + .01f) return false;
+        }
+        for (int j = 0; j < k; j++)
+        {
+            V d = a.P - w.B[j].P;
+            float h = a.HalfHeight + w.B[j].HalfHeight;
+            d.Y -= Math.Max(-h, Math.Min(h, d.Y));
+            if (d.Length() < a.Radius + w.B[j].Radius + .01f) return false;
+        }
+        return true;
+    }
+
+    // Something caught between two others used to bounce until the step ran out of contacts, and the whole world stood still.
+    static void Jams()
+    {
+        const string press = "mindsea/2\npush stick";
+        var w = World(body: press);
+        Pillar c = L.Pillars[0];
+        V inward = V.Normalize(new V(-c.Foot.X, 0, -c.Foot.Z)), face = c.Foot + new V(0, 2, 0) + inward * c.Radius;
+        float sword = w.B[2].Radius;
+        w.B[2].P = face + inward * (sword + .01f);
+        w.B[0].P = face + inward * (2 * sword + L.PilotRadius + .02f);
+        w.B[3].P = new V(0, 9, 10);
+        bool steady = true, apart = true;
+        for (int i = 0; i < 300; i++)
+        {
+            w.B[3].Velocity = new V(0, 0, i / 30 % 2 == 0 ? -12 : 12);      // someone else's sword, far away
+            float before = w.B[3].P.Z;
+            w.Step(new InputFrame { Move = -inward }, default);
+            steady &= Math.Abs(Math.Abs(w.B[3].P.Z - before) - 12 * Arena.Dt) < .001f;
+            V gap = w.B[0].P - w.B[2].P;
+            gap.Y -= Math.Max(-L.PilotHalfHeight, Math.Min(L.PilotHalfHeight, gap.Y));
+            apart &= gap.Length() > sword + L.PilotRadius - .01f;
+        }
+        Test(w.JammedTicks > 0, "a sword can be caught between a pilot and a pillar");
+        Test(steady && w.SaturatedTicks == 0, "a caught sword does not stop the rest of the world");
+        Test(apart, "nothing is pressed into anything else");
+        V place = w.B[0].P;
+        Run(w, 30, new InputFrame { Move = V.Cross(V.UnitY, inward) });
+        Test((w.B[0].P - place).Length() > .5f, "the pilot can walk away from a caught sword");
+
+        w = World(body: press);
+        w.B[0].P = new V(-.46f, 5, 0); w.B[1].P = new V(.46f, 5, 0); w.B[2].P = new V(0, 5, 0);
+        for (int i = 0; i < 300; i++)
+        {
+            float life = w.HP[0] + w.HP[1];
+            w.Step(new InputFrame { Move = V.UnitX }, new InputFrame { Move = -V.UnitX });
+            for (int k = 0; k < w.ImpactCount; k++) steady &= w.Impacts[k].Speed >= 0;
+        }
+        Test(w.SaturatedTicks == 0 && Math.Abs(w.B[0].P.X + w.B[1].P.X) < .3f, "two pilots pressing on one sword hold each other");
+        Test(steady, "only things that approach each other collide");
+
+        // Crowds in a corner, thrown at each other from every side.
+        var random = new Random(3);
+        int jams = 0, stuck = 0;
+        for (int round = 0; round < 400; round++)
+        {
+            w = World(body: press);
+            V corner = round % 2 == 0 ? new V(17, 1, 17) : L.Pillars[round % 8].Foot + new V(0, 1.5f, 0);
+            for (int k = 0; k < w.B.Length; k++)
+            {
+                do w.B[k].P = V.Clamp(corner + new V((float)random.NextDouble() - .5f, (float)random.NextDouble(), (float)random.NextDouble() - .5f) * 4, new V(-17, .95f, -17), new V(17, 16, 17));
+                while (!Clear(w, k));
+                w.B[k].Velocity = (corner - w.B[k].P) * 5;
+            }
+            for (int i = 0; i < 120; i++)
+            {
+                w.HP[0] = w.HP[1] = L.Life;
+                w.Step(new InputFrame { Move = corner - w.B[0].P }, new InputFrame { Move = corner - w.B[1].P });
+            }
+            jams += w.JammedTicks;
+            stuck += w.SaturatedTicks;
+        }
+        Console.WriteLine("   crowds: " + jams + " jams, " + stuck + " lost steps");
+        Test(jams > 0 && stuck == 0, "no crowd can stop the world");
+    }
+
     public static void Check()
     {
         var w = World();
@@ -210,6 +294,7 @@ static class ArenaTests
         w = World(body: "mindsea/2\npush stick");
         w.Step(new InputFrame { Move = V.UnitX }, default);
         Test(w.MoveCommand[0] == V.UnitX, "a body technique can read the stick");
+        Jams();
         Vein();
         Spells();
         Talismans();

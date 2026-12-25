@@ -21,7 +21,7 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | `world.InVein(side)` | 该方现在是否在灵脉里。双方都在就是争夺中，谁都不计时 |
 | `world.Laws.Vein` `world.Laws.VeinRadius` | 灵脉的球心和半径，用来画范围。`VeinTicks` 为 0 表示没有灵脉 |
 | `world.MoveCommand[side]` | 本步的移动指令，用来选动作 |
-| `world.Impacts[0..ImpactCount]` | 本步的接触，用来触发特效和受击动作。`Other` 为 -1 表示墙或石柱。灵团炸伤修士时 `Speed` 为 0，`Other` 是灵团下标 |
+| `world.Impacts[0..ImpactCount]` | 本步的接触，最多记 32 次，用来触发特效和受击动作。`Other` 为 -1 表示墙或石柱。灵团炸伤修士时 `Speed` 为 0，`Other` 是灵团下标 |
 | `world.Events[0..EventCount]` | 本步事件：`Cast` 凝聚、`Burst` 炸开、`Talisman` 符咒触发。含所属方 `Side`、物体 `Body`、符咒序号 `Index`（从 0 起）、位置 `Point`、方向 `Direction`、强度 `Strength`（m/s） |
 | `world.Laws` | 场地尺寸、石柱、上限 |
 
