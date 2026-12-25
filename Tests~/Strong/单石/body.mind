@@ -1,0 +1,24 @@
+mindsea/2
+u unit foe
+rv sub drift pilot
+period num 0.427
+look scale rv period
+future add foe look
+space len future
+far num 12.403
+delta minus space far
+toward scale u delta
+turn cross u up
+axis unit turn
+power num 1.156
+lateral scale axis power
+orbit add toward lateral
+focus select visible orbit aim
+damp num 0.316
+to scale vein damp
+brake sub to pilot
+normal select alt focus brake
+away sub zero offset
+escape unit away
+out select incoming escape normal
+push out
