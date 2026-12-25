@@ -81,14 +81,14 @@ namespace Mindsea
         /// </summary>
         public static readonly Laws Draft02 = new Laws
         {
-            Version = "0.2-draft.7",
+            Version = "0.2-draft.8",
             Center = new V(0, 9, 0), Half = new V(18, 9, 18),
             Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
             MatchTicks = 180 * 60,
             PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1,
             PilotSpeed = 7.5f, PilotAcceleration = 13, PilotDrag = 13 / 7.5f,
             Qi = 3000, QiRegen = 200, QiRate = 1000,
-            Force = 150, CarrierSpeed = 28, ScanRange = 4.2f, DamageThreshold = 10, DamageScale = .05f,
+            Force = 150, CarrierSpeed = 28, ScanRange = 4.2f, DamageThreshold = 10, DamageScale = .04f,
             Sense = 120,
             Vein = new V(0, 2.5f, 0), VeinRadius = 4, VeinTicks = 90 * 60,
         };

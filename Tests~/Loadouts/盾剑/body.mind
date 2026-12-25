@@ -1,8 +1,8 @@
 mindsea/2
-# 绕着对手游走，保持约 8 米；对手离得太远就先去占灵脉；有东西飞来就横向避开
+# 绕着对手游走，保持约 5 米；对手离得太远就先去占灵脉；有东西飞来就横向避开
 across cross up foe
 dist len foe
-keep num 8
+keep num 5
 gap minus dist keep
 slack num 4
 lean ratio gap slack
