@@ -1,30 +1,31 @@
 mindsea/2
 # 从头顶绕到对手身后，再回头刺
 # 左键：绕到身后，灵力够就回刺
-# 松开：藏在对手身后等着
+# 松开：这一下刺完，再藏到对手身后
 # 右键：点一下，不绕了直接刺
 between sub foe home
 line unit between
 tilt add line up
-deep num 5
+deep num 3
 arc scale tilt deep
 perch add foe arc
 pace num 2.5
 climb scale perch pace
 rise add climb drift
 toward unit foe
-speed num 24
+speed num 22
 rush scale toward speed
 stab add rush drift
 # 到了身后、灵力够才刺，碰到为止。r0 记着出剑时离对手多远，收剑时是零
 away len perch
 arrived lt away pace
-half num 0.35
+half num 0.2
 rich lt half qi
 set both arrived rich
 ready both set held
-now either ready alt
-touch num 1.6
+early both alt rich
+now either ready early
+touch num 0.9
 mark len r0
 still lt touch mark
 go either now still
@@ -33,6 +34,6 @@ save0 flag
 fly select go stab rise
 want select visible fly pilot
 error sub want vel
-gain num 12
+gain num 15.6
 force scale error gain
 push force
