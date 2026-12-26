@@ -21,7 +21,7 @@ udotnet run --project Tests~ -- duel <配置文件夹> <配置文件夹>
 ```
 
 - [与 Unity 客户端的接口](docs/interface.md)
-- [0.2 世界法则草案](docs/laws-0.2-draft.md)：可玩版本使用的规则，含法术和符咒。
+- [0.2 世界法则草案](docs/laws-0.2-draft.md)：可玩版本使用的规则，含法术、场、灵盾和符咒。
 - [0.1c 世界法则](docs/laws-0.1c.md)：旧实验，已与源码核对，仅供参考和重放。
 
 ## 边界

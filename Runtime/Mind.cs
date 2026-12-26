@@ -62,7 +62,7 @@ namespace Mindsea {
                 try{
                     if(first){
                         if(a.Length!=1||(a[0]!="mindsea/1"&&a[0]!="mindsea/2"&&a[0]!="mindsea/3"))
-                            throw new FormatException("第一行要写语言版本：mindsea/2，符咒写 mindsea/3");
+                            throw new FormatException("第一行要写语言版本：mindsea/2，符咒和灵盾写 mindsea/3");
                         m.IsTalisman=a[0]=="mindsea/3";
                         if(a[0]!="mindsea/1")for(int i=InputsV1;i<N;i++)m.Declare(names,i);
                         first=false;
@@ -70,12 +70,12 @@ namespace Mindsea {
                 }catch(FormatException e){throw new FormatException("第 "+line+" 行："+e.Message);}
             }
             if(m.push<0)throw new FormatException("缺少最后一行 push");
-            if(m.IsTalisman&&m.when<0)throw new FormatException("符咒缺少 when，要写明什么时候触发");
+            if(m.IsTalisman&&m.when<0)throw new FormatException("缺少 when。符咒要写明什么时候触发，灵盾要写明什么时候撑着");
             return m;
         }
         void Line(Dictionary<string,int> names,string[] a){
             if(push>=0)throw new FormatException("push 必须是最后一行，它后面不能再写");
-            if(a[0]=="when"&&!IsTalisman)throw new FormatException("when 只能用在符咒里，符咒第一行写 mindsea/3");
+            if(a[0]=="when"&&!IsTalisman)throw new FormatException("when 只能用在符咒和灵盾里，它们第一行写 mindsea/3");
             if(a[0]=="push"||a[0]=="save0"||a[0]=="save1"||a[0]=="when"){
                 if(a.Length!=2)throw new FormatException(a[0]+" 后面要写一个名字");
                 if(a[0]=="save0"&&save0>=0||a[0]=="save1"&&save1>=0||a[0]=="when"&&when>=0)

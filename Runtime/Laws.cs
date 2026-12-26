@@ -59,6 +59,17 @@ namespace Mindsea
         // Spell: a ball of condensed qi that bursts. The burst fades to nothing at BurstRange.
         public float SpellCost = 500, SpellGap = 8, SpellLife = 4, SpellMass = .5f, SpellRadius = .25f;
         public float BurstRange = 3, BurstSpeed = 9, BurstDamage = 7;
+        // A spell from spell.charge.mind stays overhead while its key is held and is fed. These are its values after a full
+        // ChargeTime seconds; in between they change evenly. The fuller the ball, the slower it flies and the worse it turns.
+        public float ChargeTime = 1.2f, ChargeCost = 1000, ChargeGap = 12, ChargeHold = 4;      // ChargeHold is the longest it can be held
+        public float ChargeRange = 4, ChargeSpeed = 12, ChargeDamage = 28, ChargeTop = 12, ChargeSteer = 4;
+        // Shield: qi around the pilot that takes part of the wounds the other side deals. Its script says when it is up and where
+        // the qi gathers: zero spreads it evenly, a unit vector gathers all of it on that side.
+        public float ShieldHarden = .5f;                                // seconds to full hardness, or to move all the qi from one side to none
+        public float ShieldEven = .25f, ShieldSide = .85f;               // share of a wound taken at full hardness, spread evenly or all on the side it comes from
+        public float ShieldBite = float.PositiveInfinity;               // most points of life saved from one wound
+        public float ShieldEvenUpkeep = 20, ShieldSideUpkeep = 120;     // qi per second at full hardness, spread evenly or gathered on one side
+        public float ShieldPrice = 60, ShieldSensePrice = 90;          // qi per point of life saved; the second when its script senses attacks by itself
         // Talisman: one free push each time its condition holds. Speeds are the largest change per push.
         public int TalismanUses = 3;
         public bool OneTalismanPerWeapon;   // two on the same weapon made every fight a six-second rush
@@ -88,12 +99,13 @@ namespace Mindsea
         /// Drag makes 13 m/s² settle at 7.5 m/s, so a pilot stops when the player lets go.
         /// Qi refills in 15 s. The numbers were searched so that the different styles in Tests~/Loadouts can all win.
         /// </summary>
-        public static readonly Laws Draft02 = Draft("0.2-draft.12", 8);
+        public static readonly Laws Draft02 = Draft("0.2-draft.13", 8);
 
         /// <summary>The laws a recorded battle was fought under, or null when this engine no longer has them.</summary>
         public static Laws Find(string version)
         {
             if (version == Draft02.Version) return Draft02;
+            if (version == "0.2-draft.12") return Draft(version, 8);          // 13 without shields and charged spells
             if (version == "0.2-draft.11" || version == "0.2-draft.10") return Draft(version, 0);     // 10 is 11 without fields
             return version == V01c.Version ? V01c : null;
         }

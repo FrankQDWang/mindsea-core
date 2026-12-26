@@ -28,12 +28,15 @@ namespace Mindsea
     {
         public readonly string Name;
         public readonly Weapon[] Weapons;
-        public readonly string Body, Spell, Field;
+        public readonly string Body, Spell, Field, Shield;
         /// <summary>Whether the field stands where its caster was, or further along the aim.</summary>
         public readonly bool FieldOnSelf;
+        /// <summary>Whether the spell waits overhead and is fed while its key is held.</summary>
+        public readonly bool Charged;
         public readonly Talisman[] Talismans;
 
-        public Loadout(string name, Weapon[] weapons, string body = null, string spell = null, Talisman[] talismans = null, string field = null, bool fieldOnSelf = true)
+        public Loadout(string name, Weapon[] weapons, string body = null, string spell = null, Talisman[] talismans = null, string field = null, bool fieldOnSelf = true,
+            string shield = null, bool charged = false)
         {
             Name = name;
             Weapons = weapons;
@@ -42,6 +45,8 @@ namespace Mindsea
             Talismans = talismans ?? new Talisman[0];
             Field = string.IsNullOrWhiteSpace(field) ? null : field;
             FieldOnSelf = fieldOnSelf;
+            Shield = string.IsNullOrWhiteSpace(shield) ? null : shield;
+            Charged = charged && Spell != null;
         }
 
         /// <summary>
@@ -49,19 +54,26 @@ namespace Mindsea
         /// The number is the weapon slot and the middle part is the material.
         /// Also "spell.mind", and "talisman1.self.mind" where the middle part is self, spell or a weapon slot.
         /// "field.self.mind" or "field.aim.mind" takes the place of a spell.
+        /// "spell.charge.mind" is a spell that can be fed before it flies, and "shield.self.mind" is the shield.
         /// </summary>
         public static Loadout FromFiles(string name, IEnumerable<KeyValuePair<string, string>> files)
         {
             var slots = new SortedDictionary<int, Weapon>();
-            string body = null, spell = null, field = null;
-            bool onSelf = true;
+            string body = null, spell = null, field = null, shield = null;
+            bool onSelf = true, charged = false;
             var talismans = new SortedDictionary<int, Talisman>();
             foreach (var file in files)
             {
                 string[] parts = file.Key.Split('.');
                 if (parts[parts.Length - 1] != "mind") continue;
                 if (file.Key == "body.mind") { body = file.Value; continue; }
-                if (file.Key == "spell.mind") { spell = file.Value; continue; }
+                if (file.Key == "spell.mind" || file.Key == "spell.charge.mind")
+                {
+                    if (spell != null) throw new FormatException(file.Key + "：一套只能带一个法术，spell.mind 和 spell.charge.mind 留一个");
+                    spell = file.Value;
+                    charged = file.Key == "spell.charge.mind";
+                    continue;
+                }
                 if (file.Key == "field.self.mind" || file.Key == "field.aim.mind")
                 {
                     if (field != null) throw new FormatException(file.Key + "：一套只能带一个场，field.self.mind 和 field.aim.mind 留一个");
@@ -69,6 +81,7 @@ namespace Mindsea
                     onSelf = file.Key == "field.self.mind";
                     continue;
                 }
+                if (file.Key == "shield.self.mind") { shield = file.Value; continue; }
                 int slot;
                 if (parts.Length == 3 && (parts[0] == "talisman1" || parts[0] == "talisman2"))
                 {
@@ -94,7 +107,7 @@ namespace Mindsea
             slots.Values.CopyTo(weapons, 0);
             var bound = new Talisman[talismans.Count];
             talismans.Values.CopyTo(bound, 0);
-            return new Loadout(name, weapons, body, spell, bound, field, onSelf);
+            return new Loadout(name, weapons, body, spell, bound, field, onSelf, shield, charged);
         }
 
         /// <summary>
@@ -111,8 +124,8 @@ namespace Mindsea
                 try
                 {
                     Mind mind = Mind.Compile(script);
-                    if (talisman && !mind.IsTalisman) problems.Add(file + "：符咒第一行要写 mindsea/3");
-                    if (!talisman && mind.IsTalisman) problems.Add(file + "：mindsea/3 只能用在符咒里，这里写 mindsea/2");
+                    if (talisman && !mind.IsTalisman) problems.Add(file + (file == "shield.self.mind" ? "：灵盾" : "：符咒") + "第一行要写 mindsea/3");
+                    if (!talisman && mind.IsTalisman) problems.Add(file + "：mindsea/3 只能用在符咒和灵盾里，这里写 mindsea/2");
                     if (isField && mind.NotForFields != null) problems.Add(file + "：场里没有 " + mind.NotForFields + "，能用的有 home vel aim up zero time r0 r1 qi vein");
                     total += mind.Cost;
                     if (costs != null) costs.Add(new KeyValuePair<string, int>(file, mind.Cost));
@@ -121,9 +134,10 @@ namespace Mindsea
             }
             for (int i = 0; i < Weapons.Length; i++) Check(i + 1 + "." + Weapons[i].Material.Id + ".mind", Weapons[i].Technique, false);
             Check("body.mind", Body, false);
-            Check("spell.mind", Spell, false);
+            Check(SpellFile, Spell, false);
             Check(FieldOnSelf ? "field.self.mind" : "field.aim.mind", Field, false, true);
-            if (Field != null && Spell != null) problems.Add("spell.mind 和 " + (FieldOnSelf ? "field.self.mind" : "field.aim.mind") + "：灵团和场共用施法键，只能带一样");
+            Check("shield.self.mind", Shield, true);
+            if (Field != null && Spell != null) problems.Add(SpellFile + " 和 " + (FieldOnSelf ? "field.self.mind" : "field.aim.mind") + "：灵团和场共用施法键，只能带一样");
             for (int i = 0; i < Talismans.Length; i++)
             {
                 int target = Talismans[i].Target;
@@ -138,6 +152,8 @@ namespace Mindsea
             if (total > laws.Sense) problems.Add("神识超出上限：用了 " + total + "，上限 " + laws.Sense + "，要减少 " + (total - laws.Sense));
             return problems;
         }
+
+        string SpellFile { get { return Charged ? "spell.charge.mind" : "spell.mind"; } }
 
         string TalismanFile(int i)
         {

@@ -88,6 +88,9 @@ static class Trials
         public List<WeaponReport> Weapons { get; } = new List<WeaponReport>();
         public int Casts { get; set; }
         public float SpellDamage { get; set; }
+        /// <summary>Life the shield saved, and the qi it used.</summary>
+        public float ShieldSaved { get; set; }
+        public float ShieldSpent { get; set; }
         public List<BurstReport> Bursts { get; } = new List<BurstReport>();
         /// <summary>When each talisman went off, one list per talisman.</summary>
         public List<float>[] Talismans { get; set; }
@@ -145,7 +148,7 @@ static class Trials
                 int source = hit.Other & 1;
                 bool spell = hit.Other >= weapons;
                 SideReport attacker = sides[source];
-                string file = spell ? "spell.mind" : attacker.Weapons[hit.Other / 2 - 1].File;
+                string file = spell ? w.Charged(source) ? "spell.charge.mind" : "spell.mind" : attacker.Weapons[hit.Other / 2 - 1].File;
                 sides[hit.Body].Wounds.Add(new Hit { Time = time, By = attacker.Name + "/" + file, Damage = MathF.Round(damage, 1) });
                 if (source == hit.Body) { attacker.SelfDamage += damage; continue; }
                 if (spell) { attacker.SpellDamage += damage; continue; }
@@ -196,6 +199,8 @@ static class Trials
             side.VeinHeld = MathF.Round(w.VeinHeld[s] / 60f, 1);
             side.SelfDamage = MathF.Round(side.SelfDamage, 1);
             side.SpellDamage = MathF.Round(side.SpellDamage, 1);
+            side.ShieldSaved = MathF.Round(w.ShieldSaved[s], 1);
+            side.ShieldSpent = MathF.Round(w.ShieldSpent[s]);
             side.AverageQi = MathF.Round(side.AverageQi / w.Tick, 2);
             side.OutOfQi = MathF.Round(side.OutOfQi / w.Tick, 2);
             for (int slot = 0; slot < side.Weapons.Count; slot++)
@@ -228,7 +233,7 @@ static class Trials
             if (b == null) continue;
             V d = b.P - burst.Point;
             d.Y -= Math.Clamp(d.Y, -b.HalfHeight, b.HalfHeight);
-            if (d.Length() - b.Radius < Laws.BurstRange)
+            if (d.Length() - b.Radius < w.BurstRange(burst.Side))
                 reached.Add(((k & 1) == burst.Side ? "own " : "foe ") + (k < 2 ? "pilot" : k < weapons ? "weapon" : "spell"));
         }
         return reached.ToList();
@@ -285,7 +290,7 @@ static class Trials
             Console.WriteLine($"{f.Distance} m，换位 {f.Seat}：{(f.Winner == "" ? "平手" : f.Winner + " 胜")}，{f.Seconds} 秒{(f.End == "time" ? "（时间到）" : f.End == "vein" ? "（占满灵脉）" : "")}，平均相距 {f.AverageDistance} m，互相可见 {f.InSight:P0}");
             foreach (SideReport s in f.Sides)
             {
-                Console.WriteLine($"  {s.Name}：剩 {s.Life} 血，独占灵脉 {s.VeinHeld} 秒，灵力平均 {s.AverageQi:P0}、见底 {s.OutOfQi:P0}，法术 {s.Casts} 次伤 {s.SpellDamage}，符咒触发 {string.Join("/", s.Talismans.Select(t => t.Count))}，误伤自己 {s.SelfDamage}");
+                Console.WriteLine($"  {s.Name}：剩 {s.Life} 血，独占灵脉 {s.VeinHeld} 秒，灵力平均 {s.AverageQi:P0}、见底 {s.OutOfQi:P0}，法术 {s.Casts} 次伤 {s.SpellDamage}，{(s.ShieldSpent > 0 ? $"灵盾挡下 {s.ShieldSaved}、花灵力 {s.ShieldSpent}，" : "")}符咒触发 {string.Join("/", s.Talismans.Select(t => t.Count))}，误伤自己 {s.SelfDamage}");
                 foreach (WeaponReport w in s.Weapons)
                     Console.WriteLine($"    {w.File}：命中 {w.Hits} 次伤 {w.Damage}，擦过 {w.NearMisses} 次{(w.ClosestMiss < 0 ? "" : $"（最近 {w.ClosestMiss} m，平均速度 {w.AverageSpeedNearFoe} m/s）")}，失控 {w.OutOfControl:P0}");
                 if (s.Wounds.Count > 0)

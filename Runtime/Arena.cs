@@ -9,8 +9,10 @@ namespace Mindsea
         public bool Held, Alt;
         /// <summary>0 sends the keys to every weapon. n sends them only to weapon slot n.</summary>
         public int Focus;
-        /// <summary>Condenses the spell on the step this turns true.</summary>
+        /// <summary>Condenses the spell on the step this turns true, and feeds a charged one for as long as it stays true.</summary>
         public bool Cast;
+        /// <summary>The shield's own key. Only its script sees it, as held.</summary>
+        public bool Shield;
     }
 
     public sealed class Body
@@ -29,14 +31,16 @@ namespace Mindsea
     {
         public int Body, Other;
         public V Point, Normal;
-        public float Speed, Damage;
+        /// <summary>Damage is what got through. Blocked is what the shield took.</summary>
+        public float Speed, Damage, Blocked;
     }
 
-    public enum EventKind { Cast, Burst, Talisman, Field }
+    public enum EventKind { Cast, Burst, Talisman, Field, Release }
 
     /// <summary>
     /// Something that happened this step, for presentation. Index is the talisman's position, else 0.
     /// Direction is unit length or zero. Strength is the speed change in m/s, at the center for a burst.
+    /// Release is a spell leaving its caster. Its strength is how far it was fed, 0 to 1.
     /// </summary>
     public struct WorldEvent
     {
@@ -100,6 +104,18 @@ namespace Mindsea
         readonly Body[] spellBody = new Body[2];
         readonly int[] spellEnds = new int[2];
         readonly bool[] castHeld = new bool[2];
+        readonly bool[] charged = new bool[2], feeding = new bool[2];
+        /// <summary>How far each side's last spell was fed, 0 to 1.</summary>
+        public readonly float[] SpellCharge = new float[2];
+
+        readonly Mind[] shields = new Mind[2];
+        readonly V[] shieldWish = new V[2];
+        /// <summary>How hard each side's shield is, 0 to 1, and where its qi is gathered: zero is evenly around, a unit vector is all on that side.</summary>
+        public readonly float[] ShieldHard = new float[2];
+        public readonly V[] ShieldAt = new V[2];
+        /// <summary>Points of life each side's shield has saved, the qi it has used, and the tick it first saved something, or -1.</summary>
+        public readonly float[] ShieldSaved = new float[2], ShieldSpent = new float[2];
+        public readonly int[] ShieldFirst = { -1, -1 };
 
         // One copy of the script for every body, so that r0 and r1 belong to the body being pushed.
         readonly Mind[][] fields = new Mind[2][];
@@ -171,6 +187,8 @@ namespace Mindsea
                 for (int i = 0; i < B.Length; i++) fields[side][i] = Mind.Compile(loadout.Field);
                 fieldOnSelf[side] = loadout.FieldOnSelf;
             }
+            if (loadout.Shield != null) shields[side] = Mind.Compile(loadout.Shield);
+            charged[side] = loadout.Charged;
             for (int i = 0; i < loadout.Talismans.Length; i++)
             {
                 Talisman t = loadout.Talismans[i];
@@ -191,12 +209,20 @@ namespace Mindsea
         public bool FieldOnSelf(int side) { return fieldOnSelf[side]; }
         public bool FieldOpen(int side) { return Tick >= FieldStart[side] && Tick < FieldEnd[side]; }
 
+        public bool HasShield(int side) { return shields[side] != null; }
+        /// <summary>Whether this side's spell waits overhead and is fed while its key is held.</summary>
+        public bool Charged(int side) { return charged[side]; }
+
+        /// <summary>Whether this side is holding its spell overhead and feeding it. Until it leaves, its technique does nothing.</summary>
+        public bool Feeding(int side) { return feeding[side]; }
+
         public int SenseUsed(int side)
         {
             int cost = 0;
             for (int k = side; k < minds.Length; k += 2) if (minds[k] != null) cost += minds[k].Cost;
             foreach (Charm c in charms) if (c != null && c.Side == side) cost += c.Mind.Cost;
             if (fields[side] != null) cost += fields[side][0].Cost;
+            if (shields[side] != null) cost += shields[side].Cost;
             return cost;
         }
 
@@ -230,6 +256,8 @@ namespace Mindsea
             Condense(1, b);
             Read(0, a);
             Read(1, b);
+            Guard(0, a);
+            Guard(1, b);
             if (Tick % 2 == 0) UseCharms(a, b);
             Act(0, a);
             Act(1, b);
@@ -271,7 +299,7 @@ namespace Mindsea
                 if (mind == null) continue;
                 Body carrier = B[k];
                 if (carrier == null) continue;      // a spell that is not condensed
-                if (k >= 2 && ((me.P - carrier.P).LengthSquared() > Laws.LinkRange * Laws.LinkRange || Qi[side] <= 0))
+                if (k >= 2 && (k >= spells && feeding[side] || (me.P - carrier.P).LengthSquared() > Laws.LinkRange * Laws.LinkRange || Qi[side] <= 0))
                 {
                     mind.Reset();
                     request[k] = V.Zero;
@@ -296,7 +324,7 @@ namespace Mindsea
         public V Ask(int body, InputFrame frame)
         {
             int side = body & 1;
-            if (minds[body] == null || B[body] == null) return V.Zero;
+            if (minds[body] == null || B[body] == null || body >= spells && feeding[side]) return V.Zero;
             V reach = B[side].P - B[body].P;
             if (body >= 2 && (reach.LengthSquared() > Laws.LinkRange * Laws.LinkRange || Qi[side] <= 0)) return V.Zero;
             Sample sample = Echo[side];
@@ -335,7 +363,8 @@ namespace Mindsea
             if (ball == null) return;
             if (B[k] != null)
             {
-                if (Tick >= spellEnds[side]) Burst(k);
+                if (feeding[side]) Feed(side, frame.Cast);
+                else if (Tick >= spellEnds[side]) Burst(k);
                 return;
             }
             V aim = Direction(frame.Aim);
@@ -349,8 +378,51 @@ namespace Mindsea
             request[k] = V.Zero;
             SpellReadyAt[side] = Tick + (int)(Laws.SpellGap / Dt + .5f);
             spellEnds[side] = Tick + (int)(Laws.SpellLife / Dt + .5f);
+            SpellCharge[side] = 0;
             Tell(EventKind.Cast, side, k, 0, ball.P, aim, 0);
+            if (!charged[side]) return;
+            feeding[side] = true;
+            Carry(side);
         }
+
+        /// <summary>One more step of feeding the ball overhead, or its release when the key goes up.</summary>
+        void Feed(int side, bool held)
+        {
+            int k = spells + side;
+            if (!held || Tick >= spellEnds[side] - (int)((Laws.SpellLife - Laws.ChargeHold) / Dt + .5f))
+            {
+                feeding[side] = false;
+                spellEnds[side] = Tick + (int)(Laws.SpellLife / Dt + .5f);
+                Tell(EventKind.Release, side, k, 0, B[k].P, V.Zero, SpellCharge[side]);
+                return;
+            }
+            float more = Math.Min(Dt / Laws.ChargeTime, 1 - SpellCharge[side]);
+            if (more > 0 && Qi[side] > more * Laws.ChargeCost)
+            {
+                Qi[side] -= more * Laws.ChargeCost;
+                int gap = (int)(Fed(side, Laws.SpellGap, Laws.ChargeGap) / Dt + .5f);
+                SpellCharge[side] += more;
+                SpellReadyAt[side] += (int)(Fed(side, Laws.SpellGap, Laws.ChargeGap) / Dt + .5f) - gap;
+            }
+            Carry(side);
+        }
+
+        void Carry(int side)
+        {
+            Body ball = B[spells + side], me = B[side];
+            V room = Laws.Half - new V(ball.Radius);
+            ball.P = V.Clamp(me.P + new V(0, me.HalfHeight + me.Radius + 2 * ball.Radius, 0), Laws.Center - room, Laws.Center + room);
+            ball.Velocity = me.Velocity;
+        }
+
+        /// <summary>A value of this side's spell, between that of a plain ball and that of a full one.</summary>
+        float Fed(int side, float plain, float full) { return plain + (full - plain) * SpellCharge[side]; }
+
+        /// <summary>How far the burst of this side's last spell reaches.</summary>
+        public float BurstRange(int side) { return Fed(side, Laws.BurstRange, Laws.ChargeRange); }
+
+        /// <summary>The fastest this body can fly.</summary>
+        float Top(int i) { return i < 2 ? Laws.PilotSpeed : i < spells ? Laws.CarrierSpeed : Fed(i & 1, Laws.CarrierSpeed, Laws.ChargeTop); }
 
         void RaiseField(int side, V aim)
         {
@@ -405,8 +477,7 @@ namespace Mindsea
                 if (!FieldOpen(side)) continue;
                 for (int i = 0; i < B.Length; i++)
                     if (B[i] != null && fieldPush[side, i] != V.Zero)
-                        B[i].Velocity = i < 2 ? Cap(B[i].Velocity + fieldPush[side, i], Laws.PilotSpeed)
-                            : Cap(B[i].Velocity + fieldPush[side, i] / B[i].Mass, Laws.CarrierSpeed);
+                        B[i].Velocity = Cap(B[i].Velocity + (i < 2 ? fieldPush[side, i] : fieldPush[side, i] / B[i].Mass), Top(i));
                 if (FieldLeft[side] <= 0) FieldEnd[side] = Tick + 1;
             }
         }
@@ -415,23 +486,26 @@ namespace Mindsea
         void Burst(int k)
         {
             V center = B[k].P;
+            int side = k & 1;
+            float range = BurstRange(side), speed = Fed(side, Laws.BurstSpeed, Laws.ChargeSpeed);
             B[k] = null;
+            feeding[side] = false;
             request[k] = V.Zero;
-            Tell(EventKind.Burst, k & 1, k, 0, center, V.Zero, Laws.BurstSpeed);
+            Tell(EventKind.Burst, side, k, 0, center, V.Zero, speed);
             for (int i = 0; i < B.Length; i++)
             {
                 Body b = B[i];
                 if (b == null) continue;
                 V away = FromAxis(b.P - center, b.HalfHeight);
                 float distance = away.Length();
-                float strength = 1 - Math.Max(0, distance - b.Radius) / Laws.BurstRange;
+                float strength = 1 - Math.Max(0, distance - b.Radius) / range;
                 if (strength <= 0) continue;
                 V direction = distance < 1e-4f ? V.UnitY : away / distance;
-                b.Velocity = Cap(b.Velocity + direction * (Laws.BurstSpeed * strength), i < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
+                b.Velocity = Cap(b.Velocity + direction * (speed * strength), Top(i));
                 if (i >= 2) continue;
-                float damage = Laws.BurstDamage * strength;
-                Hurt(i, k & 1, damage);
-                Report(i, k, center + direction * Math.Max(0, distance - b.Radius), -direction, 0, damage);
+                float whole = Fed(side, Laws.BurstDamage, Laws.ChargeDamage) * strength, damage = Shielded(i, side, -direction, whole);
+                Hurt(i, side, damage);
+                Report(i, k, center + direction * Math.Max(0, distance - b.Radius), -direction, 0, damage, whole - damage);
             }
         }
 
@@ -442,7 +516,7 @@ namespace Mindsea
             foreach (Charm c in charms)
             {
                 c.Pending = false;
-                if (B[c.Target] == null) { c.Mind.Reset(); continue; }
+                if (B[c.Target] == null || c.Target >= spells && feeding[c.Side]) { c.Mind.Reset(); continue; }
                 V push = c.Mind.Step(Look(c.Side, c.Target, c.Side == 0 ? a : b, see, Echo[c.Side]));
                 c.Push = Cap(push, c.Target < 2 ? Laws.TalismanPilotPush : Laws.TalismanCarrierPush);
                 c.Pending = c.Mind.Fired && c.Uses > 0 && Tick >= c.ReadyAt && push != V.Zero;
@@ -451,7 +525,7 @@ namespace Mindsea
             {
                 if (!c.Pending) continue;
                 Body body = B[c.Target];
-                body.Velocity = Cap(body.Velocity + c.Push, c.Target < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
+                body.Velocity = Cap(body.Velocity + c.Push, Top(c.Target));
                 c.Uses--;
                 c.ReadyAt = Tick + (int)(Laws.TalismanGap / Dt + .5f);
                 Tell(EventKind.Talisman, c.Side, c.Target, c.Index, body.P, Direction(c.Push), c.Push.Length());
@@ -462,6 +536,45 @@ namespace Mindsea
         {
             if (EventCount == Events.Length) return;
             Events[EventCount++] = new WorldEvent { Kind = kind, Side = side, Body = body, Index = index, Point = point, Direction = direction, Strength = strength };
+        }
+
+        // Shield --------------------------------------------------------------------------
+
+        /// <summary>Hardens or softens the shield and moves its qi as its script says. Both take time, and holding it costs qi.</summary>
+        void Guard(int side, InputFrame frame)
+        {
+            Mind mind = shields[side];
+            if (mind == null) return;
+            if (Tick % 2 == 0)
+            {
+                frame.Held = frame.Shield;
+                frame.Focus = 0;
+                bool see = (B[0].P - B[1].P).LengthSquared() <= Laws.SightRange * Laws.SightRange;
+                shieldWish[side] = Cap(mind.Step(Look(side, side, frame, see, Echo[side])), 1);
+            }
+            float step = Dt / Laws.ShieldHarden;
+            float hard = Math.Max(0, Math.Min(1, ShieldHard[side] + (mind.Fired ? step : -step)));
+            ShieldAt[side] = ShieldHard[side] <= 0 ? shieldWish[side] : ShieldAt[side] + Cap(shieldWish[side] - ShieldAt[side], step);
+            float upkeep = hard * (Laws.ShieldEvenUpkeep + (Laws.ShieldSideUpkeep - Laws.ShieldEvenUpkeep) * ShieldAt[side].Length()) * Dt;
+            if (upkeep > Qi[side]) hard = upkeep = 0;
+            ShieldHard[side] = hard;
+            Spend(side, upkeep);
+        }
+
+        void Spend(int side, float qi) { Qi[side] -= qi; ShieldSpent[side] += qi; }
+
+        /// <summary>What is left of a wound that comes from this direction, seen from the pilot. A shield does not help against one's own things.</summary>
+        float Shielded(int pilot, int source, V from, float damage)
+        {
+            if (ShieldHard[pilot] <= 0 || pilot == source || damage <= 0) return damage;
+            V at = ShieldAt[pilot];
+            float share = ShieldHard[pilot] * (Laws.ShieldEven * (1 - at.Length()) + Laws.ShieldSide * Math.Max(0, V.Dot(at, from)));
+            float price = shields[pilot].SensesIncoming ? Laws.ShieldSensePrice : Laws.ShieldPrice;
+            float saved = Math.Min(Math.Min(damage * share, Laws.ShieldBite), Qi[pilot] / price);
+            Spend(pilot, saved * price);
+            ShieldSaved[pilot] += saved;
+            if (ShieldFirst[pilot] < 0) ShieldFirst[pilot] = Tick;
+            return damage - saved;
         }
 
         void Hurt(int pilot, int source, float damage)
@@ -500,14 +613,16 @@ namespace Mindsea
             return price + Work(B[side], recoil);
         }
 
-        /// <summary>What is left of a push on a weapon that is too heavy and too fast to be steered freely.</summary>
-        V Steer(Body b, V j)
+        /// <summary>What is left of a push on something that is too heavy, or a spell too full, to be steered freely at its speed.</summary>
+        V Steer(int k, V j)
         {
-            if (Laws.SteerMost <= 0 || b == null || b.Material == null || b.Mass < Laws.HeavyMass) return j;
+            Body b = B[k];
+            if (b == null || (k < spells ? Laws.SteerMost <= 0 || b.Mass < Laws.HeavyMass : SpellCharge[k & 1] <= 0)) return j;
+            float most = k < spells ? Laws.SteerMost : Laws.ChargeSteer / SpellCharge[k & 1];
             float speed = b.Velocity.Length();
             if (speed <= Laws.SteerFrom) return j;
             V ahead = b.Velocity / speed, along = ahead * V.Dot(j, ahead);
-            return along + Cap(j - along, Laws.SteerMost * b.Mass * Dt);
+            return along + Cap(j - along, most * b.Mass * Dt);
         }
 
         void Act(int side, InputFrame frame)
@@ -515,7 +630,7 @@ namespace Mindsea
             float wanted = 0;
             for (int k = side + 2; k < B.Length; k += 2) wanted += request[k].Length();
             float share = Laws.Force / Math.Max(Laws.Force, wanted);
-            for (int k = side + 2; k < B.Length; k += 2) impulse[k] = Steer(B[k], request[k] * (Dt * share));
+            for (int k = side + 2; k < B.Length; k += 2) impulse[k] = Steer(k, request[k] * (Dt * share));
 
             float flow = Laws.QiRate * Dt;
             float budget = Math.Min(Qi[side], flow);
@@ -541,7 +656,7 @@ namespace Mindsea
                 if (B[k] == null) continue;
                 V j = impulse[k] * s;
                 total += j;
-                B[k].Velocity = Cap(B[k].Velocity + j / B[k].Mass, Laws.CarrierSpeed);
+                B[k].Velocity = Cap(B[k].Velocity + j / B[k].Mass, Top(k));
             }
             Body me = B[side];
             // A body technique replaces the stick. Recoil and limits still apply.
@@ -621,6 +736,7 @@ namespace Mindsea
                         float t = Contact(b.P - a.P, b.Velocity - a.Velocity, a.Radius + b.Radius, a.HalfHeight + b.HalfHeight);
                         if (t < first) { first = t; x = i; y = j; pillar = -1; }
                     }
+                    if (i >= spells && feeding[i & 1]) continue;    // held close, it slides along walls with its caster
                     V rel = a.P - Laws.Center;
                     for (int axis = 0; axis < 3; axis++)
                     {
@@ -721,7 +837,7 @@ namespace Mindsea
                 if (worst < 1e-4f) break;
             }
             for (int i = 0; i < B.Length; i++)
-                if (B[i] != null) B[i].Velocity = Cap(B[i].Velocity, i < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
+                if (B[i] != null) B[i].Velocity = Cap(B[i].Velocity, Top(i));
         }
 
         void HitStatic(int x, V wall)
@@ -729,7 +845,7 @@ namespace Mindsea
             Body p = B[x];
             float speed = V.Dot(wall, p.Velocity);
             p.Velocity -= (x < 2 ? Laws.PilotWallBounce : Laws.WallBounce) * speed * wall;
-            Report(x, -1, p.P + wall * p.Radius, -wall, speed, 0);
+            Report(x, -1, p.P + wall * p.Radius, -wall, speed, 0, 0);
         }
 
         void HitBody(int x, int y, V normal)
@@ -738,22 +854,23 @@ namespace Mindsea
             float closing = V.Dot(normal, p.Velocity - q.Velocity);
             float mu = p.Mass * q.Mass / (p.Mass + q.Mass);
             if (x >= 2 && (x & 1) != (y & 1)) CrossContacts++;
-            float damage = 0;
+            float whole = 0, damage = 0;
             if (x < 2 && y >= 2)
             {
-                damage = Math.Max(0, .5f * mu * closing * closing - Laws.DamageThreshold) * Laws.DamageScale;
+                whole = Math.Max(0, .5f * mu * closing * closing - Laws.DamageThreshold) * Laws.DamageScale;
+                damage = Shielded(x, y & 1, normal, whole);
                 Hurt(x, y & 1, damage);
             }
             V push = normal * (Laws.HitBounce * closing * mu);
-            p.Velocity = Cap(p.Velocity - push / p.Mass, x < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
-            q.Velocity = Cap(q.Velocity + push / q.Mass, y < 2 ? Laws.PilotSpeed : Laws.CarrierSpeed);
-            Report(x, y, q.P - normal * q.Radius, normal, closing, damage);
+            p.Velocity = Cap(p.Velocity - push / p.Mass, Top(x));
+            q.Velocity = Cap(q.Velocity + push / q.Mass, Top(y));
+            Report(x, y, q.P - normal * q.Radius, normal, closing, damage, whole - damage);
         }
 
-        void Report(int body, int other, V point, V normal, float speed, float damage)
+        void Report(int body, int other, V point, V normal, float speed, float damage, float blocked)
         {
             if (ImpactCount == Impacts.Length) return;
-            Impacts[ImpactCount++] = new Impact { Body = body, Other = other, Point = point, Normal = normal, Speed = speed, Damage = damage };
+            Impacts[ImpactCount++] = new Impact { Body = body, Other = other, Point = point, Normal = normal, Speed = speed, Damage = damage, Blocked = blocked };
         }
     }
 }

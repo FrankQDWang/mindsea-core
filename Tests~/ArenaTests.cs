@@ -106,6 +106,208 @@ static class ArenaTests
         return w;
     }
 
+    static Arena Charging(string spell, bool charged = true, params Talisman[] talismans)
+    {
+        var sword = new[] { new Weapon(Material.LightSword, Still) };
+        var w = new Arena(L, new Loadout("a", sword, null, spell, talismans, charged: charged), new Loadout("b", sword));
+        w.B[0].P = new V(0, 5, -6);
+        w.B[1].P = new V(0, 5, 6);
+        w.B[2].P = new V(3, 5, -6);
+        w.B[3].P = new V(-3, 5, 6);
+        return w;
+    }
+
+    static void Charges()
+    {
+        const string Rush = "mindsea/2\np num 1000\nf scale aim p\npush f";
+        int full = (int)Math.Ceiling(L.ChargeTime * 60) + 1;
+        var hold = new InputFrame { Aim = V.UnitZ, Cast = true };
+        var walk = new InputFrame { Aim = V.UnitZ, Cast = true, Move = V.UnitX };
+
+        var w = Charging(Rush);
+        w.Step(hold, default);
+        Test(w.Charged(0) && !w.Charged(1) && w.Feeding(0) && Happened(w, EventKind.Cast), "a charged spell waits for its key");
+        Run(w, full, walk);
+        Test((w.B[4].P - w.B[0].P).Length() < 2 && w.B[4].P.Y > w.B[0].P.Y + 1 && w.Ask(4, walk) == V.Zero, "it stays above its caster and its technique rests");
+        Test(w.SpellCharge[0] == 1 && Math.Abs(L.Qi - L.SpellCost - L.ChargeCost + L.QiRegen * Arena.Dt * w.Tick - w.Qi[0]) < 1, "a full ball has taken all its qi");
+        Test(Math.Abs(w.SpellReadyAt[0] - L.ChargeGap * 60) <= 1, "a full ball makes the next one wait longer");
+        w.Step(new InputFrame { Aim = V.UnitZ }, default);
+        Test(!w.Feeding(0) && Happened(w, EventKind.Release), "it leaves when the key goes up");
+        w.B[1].P = new V(12, 5, 12);
+        Run(w, 40, new InputFrame { Aim = V.UnitZ });
+        Test(Math.Abs(w.B[4].Velocity.Length() - L.ChargeTop) < .01f, "a full ball flies no faster than its limit");
+        V Turn(int feed)
+        {
+            var a = Charging(Rush);
+            Run(a, 1 + feed, hold);
+            Run(a, 20, new InputFrame { Aim = V.UnitZ });
+            Run(a, 6, new InputFrame { Aim = V.UnitX });
+            return a.B[4].Velocity;
+        }
+        Test(Turn(full).X > 0 && Turn(full).X <= 6 * L.ChargeSteer * Arena.Dt + .01f && Turn(1).X > 10, "a full ball is hard to steer, an ordinary one is not");
+
+        // How much a ball that meets the opponent hurts, after this many steps of feeding.
+        float Wound(int steps, bool charged)
+        {
+            var a = Charging(Still, charged);
+            Run(a, 1 + steps, hold);
+            a.Step(default, default);
+            a.B[4].P = a.B[1].P - V.UnitZ * 1.5f;
+            a.B[4].Velocity = V.UnitZ * 10;
+            Run(a, 15, default);
+            return L.Life - a.HP[1];
+        }
+        // It bursts at the skin, its own radius away.
+        float plain = L.BurstDamage * (1 - L.SpellRadius / L.BurstRange), most = L.ChargeDamage * (1 - L.SpellRadius / L.ChargeRange);
+        Test(Math.Abs(Wound(0, false) - plain) < .01f && Math.Abs(Wound(0, true) - plain) < .01f, "a tap makes an ordinary ball");
+        Test(Math.Abs(Wound(full, true) - most) < .01f, "a full ball hits hard");
+        float half = Wound(full / 2, true);
+        Test(half > plain + 5 && half < most - 5, "a ball fed for half the time lies in between");
+
+        w = Charging(Rush);
+        w.Step(hold, default);
+        Run(w, (int)(L.ChargeHold * 60) + 1, hold);
+        Test(!w.Feeding(0), "a ball cannot be held for ever");
+
+        w = Charging(Rush);
+        Run(w, full, hold);
+        w.B[3].P = w.B[4].P + V.UnitX * 1;
+        w.B[3].Velocity = -V.UnitX * 10;
+        Run(w, 10, hold);
+        Test(w.B[4] == null && w.HP[0] < L.Life && w.SelfDamage[0] > 0 && !w.Feeding(0), "an enemy sword sets a held ball off above its caster");
+
+        w = Charging(Rush);
+        w.B[0].P = new V(0, L.Center.Y + L.Half.Y - 1, L.Half.Z - 1);
+        Run(w, full, new InputFrame { Aim = V.UnitZ, Cast = true, Move = V.Normalize(V.UnitY + V.UnitZ) });
+        Test(w.Feeding(0) && w.HP[0] == L.Life, "a held ball does not go off against a wall");
+
+        w = Charging(Rush);
+        w.Qi[0] = L.SpellCost + 100;
+        Run(w, full, hold);
+        Test(w.B[4] != null && w.SpellCharge[0] > 0 && w.SpellCharge[0] < .6f, "a ball stops growing when the qi runs out");
+
+        // An ordinary spell and a loadout without one do not notice any of this.
+        w = Charging(Rush, false);
+        Run(w, 10, hold);
+        Test(!w.Feeding(0) && w.B[4].Velocity.Z > L.ChargeTop, "an ordinary spell still flies at once while the key is held");
+
+        w = Charging(Rush);
+        int longest = 0;
+        for (int i = 0; i < 120; i++) { w.Step(AgentPilot.Read(w, 0), default); if (w.Feeding(0)) longest++; }
+        Test(longest >= full - 2 && longest <= full + 2 && w.SpellCharge[0] == 1, "an agent feeds its ball until it is full");
+
+        var files = new Dictionary<string, string> { { "1.light.mind", Still }, { "spell.charge.mind", Rush } };
+        Test(Loadout.FromFiles("x", files).Charged, "a charged spell is read from its file");
+        files.Add("spell.mind", Rush);
+        bool refused = false;
+        try { Loadout.FromFiles("x", files); } catch (FormatException) { refused = true; }
+        Test(refused, "two spells cannot be brought together");
+    }
+
+    static Arena Shielded(string shield, string other = null)
+    {
+        var sword = new[] { new Weapon(Material.LightSword, Still) };
+        var w = new Arena(L, new Loadout("a", sword, shield: shield), new Loadout("b", sword, shield: other));
+        w.B[0].P = new V(0, 5, -4);
+        w.B[1].P = new V(0, 5, 4);
+        w.B[2].P = new V(12, 5, -4);
+        w.B[3].P = new V(-12, 5, 4);
+        return w;
+    }
+
+    static void Shields()
+    {
+        const string Always = "mindsea/3\na num 0\nb num 1\non lt a b\nwhen on\n", Even = Always + "push zero", Front = Always + "push aim",
+            Hand = "mindsea/3\nwhen held\npush aim", Auto = "mindsea/3\nto unit offset\nwhen incoming\npush to";
+        int up = (int)Math.Ceiling(L.ShieldHarden * 60) + 1;
+        var look = new InputFrame { Aim = V.UnitZ };
+
+        // What a sword that comes from this side takes from side 0 after the shield had time to harden, and what the shield took.
+        float Wound(string shield, V from, out Arena w, InputFrame keys, int owner = 1)
+        {
+            w = Shielded(shield);
+            keys.Aim = V.UnitZ;
+            Run(w, up, keys);
+            w.B[2 + owner].P = w.B[0].P + from * 4;
+            w.B[2 + owner].Velocity = -from * 28;
+            float before = w.HP[0];
+            Run(w, 12, keys);
+            return before - w.HP[0];
+        }
+        Arena a;
+        float bare = Wound(null, V.UnitZ, out a, look);
+        Test(bare > 3 && !a.HasShield(0) && a.ShieldFirst[0] == -1, "a sword wounds a pilot without a shield");
+        foreach (V from in new[] { V.UnitZ, -V.UnitZ, V.UnitX })
+            Test(Math.Abs(Wound(Even, from, out a, look) / bare - (1 - L.ShieldEven)) < .01f, "an even shield takes its share from every side");
+        float saved = a.ShieldSaved[0];
+        Test(Math.Abs(saved - bare * L.ShieldEven) < .05f && a.ShieldSpent[0] > saved * L.ShieldPrice && a.ShieldFirst[0] > 0, "a shield keeps account of what it did");
+        Test(Math.Abs(Wound(Front, V.UnitZ, out a, look) / bare - (1 - L.ShieldSide)) < .01f && Math.Abs(Wound(Front, -V.UnitZ, out a, look) - bare) < .01f, "a gathered shield is strong in front and open behind");
+        Test(Math.Abs(Wound(Hand, V.UnitZ, out a, look) - bare) < .01f, "a shield by hand is down without its key");
+        Test(Math.Abs(Wound(Hand, V.UnitZ, out a, new InputFrame { Held = true, Alt = true, Cast = true }) - bare) < .01f, "no other key raises it");
+        Test(Wound(Hand, V.UnitZ, out a, new InputFrame { Shield = true }) < .2f * bare, "its own key raises it");
+        float reflex = Wound(Auto, -V.UnitZ, out a, look);
+        Test(reflex < bare && reflex > Wound(Front, V.UnitZ, out a, look), "a shield that senses attacks is late but watches every side");
+        // The pilot's own sword comes back at it.
+        Test(Math.Abs(Wound(Front, V.UnitZ, out a, look, 0) - Wound(null, V.UnitZ, out a, look, 0)) < .001f, "a shield does not stop one's own sword");
+
+        var w = Shielded(Hand);
+        var raise = new InputFrame { Aim = V.UnitZ, Shield = true };
+        w.Step(raise, default);
+        Test(w.ShieldHard[0] > 0 && w.ShieldHard[0] < .1f && w.B[0].Velocity == V.Zero, "a shield hardens step by step and pushes nobody");
+        Run(w, up, raise);
+        Test(w.ShieldHard[0] == 1, "a shield is hard in time");
+        float before = w.ShieldSpent[0];
+        Run(w, 60, raise);
+        Test(Math.Abs(w.ShieldSpent[0] - before - L.ShieldSideUpkeep) < 1, "holding a shield costs qi");
+        Run(w, 6, new InputFrame { Aim = -V.UnitZ, Shield = true });
+        Test(w.ShieldAt[0].Z > 0, "turning a shield takes time");
+        w.Qi[0] = 0;
+        w.Step(raise, default);
+        Test(w.ShieldHard[0] == 0 && w.Qi[0] >= 0, "a shield falls when the qi runs out");
+
+        w = Shielded(Even);
+        w.HP[0] = L.Life;
+        Run(w, up, look);
+        w.Qi[0] = 3;
+        w.B[3].P = w.B[0].P + V.UnitZ * .6f;
+        w.B[3].Velocity = -V.UnitZ * 28;
+        w.Step(look, default);
+        Test(w.HP[0] < L.Life && w.Qi[0] >= 0 && w.ShieldSaved[0] <= 10 / L.ShieldPrice, "a shield takes no more than its pilot can pay for");
+
+        // Bursts count too, and presentation learns what was taken.
+        var both = new Arena(L, new Loadout("a", new[] { new Weapon(Material.LightSword, Still) }, shield: Even), new Loadout("b", new[] { new Weapon(Material.LightSword, Still) }, null, Still));
+        both.B[0].P = new V(0, 5, -4); both.B[1].P = new V(0, 5, 4); both.B[2].P = new V(12, 5, -4); both.B[3].P = new V(-12, 5, 4);
+        Run(both, up, look);
+        both.Step(look, new InputFrame { Aim = -V.UnitZ, Cast = true });
+        both.B[5].P = both.B[0].P + V.UnitZ;
+        both.B[5].Velocity = -V.UnitZ * 20;
+        float blocked = 0;
+        for (int i = 0; i < 10; i++) { both.Step(look, default); for (int k = 0; k < both.ImpactCount; k++) blocked += both.Impacts[k].Blocked; }
+        Test(Math.Abs(L.Life - both.HP[0] - L.BurstDamage * (1 - L.SpellRadius / L.BurstRange) * (1 - L.ShieldEven)) < .05f && Math.Abs(blocked - both.ShieldSaved[0]) < .001f && blocked > 0, "a shield takes its share of a burst and reports it");
+
+        var sword = new[] { new Weapon(Material.LightSword, Still) };
+        var read = Loadout.FromFiles("x", new Dictionary<string, string> { { "1.light.mind", Still }, { "shield.self.mind", Auto } });
+        Test(read.Shield == Auto && new Arena(L, read, read).SenseUsed(0) == Mind.Compile(Still).Cost + Mind.Compile(Auto).Cost, "a shield is read from its file and takes sense");
+        var bad = new Loadout("x", sword, shield: "mindsea/2\npush aim").Problems(L);
+        Test(bad.Count == 1 && bad[0].StartsWith("shield.self.mind：灵盾"), "a shield has to say when it is up");
+
+        w = Shielded(Auto, Auto);
+        bool even = true;
+        for (int i = 0; i < 300; i++)
+        {
+            if (i % 60 == 0) for (int k = 0; k < 2; k++) { V way = k == 0 ? V.UnitX : -V.UnitX; w.B[3 - k].P = w.B[k].P + way * 5; w.B[3 - k].Velocity = -way * 20; }
+            w.Step(new InputFrame { Aim = V.UnitZ, Shield = true }, new InputFrame { Aim = -V.UnitZ, Shield = true });
+            even &= w.HP[0] == w.HP[1] && w.Qi[0] == w.Qi[1] && w.ShieldHard[0] == w.ShieldHard[1];
+        }
+        Test(even && w.ShieldSaved[0] > 0, "shields on both sides leave a mirrored fight mirrored");
+
+        w = Shielded(Hand);
+        Test(!AgentPilot.Read(w, 0).Shield, "an agent keeps its shield down while nothing comes");
+        w.B[3].P = w.B[0].P + V.UnitZ * 6;
+        w.B[3].Velocity = -V.UnitZ * 15;
+        Test(AgentPilot.Read(w, 0).Shield && !AgentPilot.Read(w, 0, 1, new AgentPilot.Reaction()).Shield, "an agent raises it against a sword, as late as it is told to");
+    }
+
     static void Steering()
     {
         const string Side = "mindsea/2\np num 1000\nf scale up p\npush f", Back = "mindsea/2\np num -1000\nf scale aim p\npush f";
@@ -507,6 +709,8 @@ static class ArenaTests
         Talismans();
         Fields();
         Steering();
+        Charges();
+        Shields();
         bool rejected = false;
         try { Mind.Compile("mindsea/1\npush stick"); } catch (FormatException) { rejected = true; }
         Test(rejected, "mindsea/1 does not know the stick");

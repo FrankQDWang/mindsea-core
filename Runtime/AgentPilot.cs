@@ -4,7 +4,7 @@ namespace Mindsea
 {
     /// <summary>
     /// The keys an agent presses during a battle. It faces the opponent, holds the main key and casts
-    /// while it has qi to spare. All finer judgement lives in the techniques.
+    /// while it has qi to spare. It feeds a charged spell until it is full, and holds the shield key while something comes at it. All finer judgement lives in the techniques.
     /// </summary>
     public static class AgentPilot
     {
@@ -18,34 +18,36 @@ namespace Mindsea
         {
             /// <summary>Seconds between the moment a person could see the reason and the key going down.</summary>
             public float Delay = .25f;
-            int since = -1;
+            readonly int[] since = { -1, -1 };
 
-            public bool Press(bool reason, int tick)
+            /// <param name="key">0 for the spell key, 1 for the shield key.</param>
+            public bool Press(bool reason, int tick, int key = 0)
             {
-                if (!reason) since = -1;
-                else if (since < 0 || since > tick) since = tick;
-                return reason && tick - since >= (int)(Delay / Arena.Dt + .5f);
+                if (!reason) since[key] = -1;
+                else if (since[key] < 0 || since[key] > tick) since[key] = tick;
+                return reason && tick - since[key] >= (int)(Delay / Arena.Dt + .5f);
             }
         }
 
         /// <param name="hold">Share of the time the main key is down, in two-second cycles. Lower is an easier opponent.</param>
-        /// <param name="reaction">Delays the spell key. Null casts in the very step it becomes possible.</param>
+        /// <param name="reaction">Delays the spell and shield keys. Null presses in the very step there is a reason.</param>
         public static InputFrame Read(Arena w, int side, float hold = 1, Reaction reaction = null)
         {
             V foe = w.B[1 - side].P - w.B[side].P;
-            bool cast = WantsSpell(w, side, foe) || WantsField(w, side, foe);
+            bool cast = WantsSpell(w, side, foe) || WantsField(w, side, foe), guard = w.HasShield(side) && Attacked(w, side);
             return new InputFrame
             {
                 Aim = foe.LengthSquared() < 1e-8f ? V.UnitZ : V.Normalize(foe),
                 Held = (w.Tick + 37 * side) % 120 < hold * 120,
-                Cast = reaction == null ? cast : reaction.Press(cast, w.Tick),
+                Cast = w.Feeding(side) ? w.SpellCharge[side] < 1 : reaction == null ? cast : reaction.Press(cast, w.Tick),
+                Shield = reaction == null ? guard : reaction.Press(guard, w.Tick, 1),
             };
         }
 
         static bool WantsSpell(Arena w, int side, V foe)
         {
             int spell = w.SpellIndex(side);
-            return spell >= 0 && w.B[spell] == null && w.Tick >= w.SpellReadyAt[side] && w.Qi[side] >= w.Laws.SpellCost + SpareQi * w.Laws.Qi
+            return spell >= 0 && w.B[spell] == null && w.Tick >= w.SpellReadyAt[side] && w.Qi[side] >= w.Laws.SpellCost + (w.Charged(side) ? w.Laws.ChargeCost : 0) + SpareQi * w.Laws.Qi
                 && foe.LengthSquared() <= w.Laws.SightRange * w.Laws.SightRange;
         }
 
@@ -54,6 +56,12 @@ namespace Mindsea
         {
             if (!w.HasField(side) || w.Tick < w.FieldReadyAt[side] || w.Qi[side] < w.Laws.FieldCost) return false;
             if (!w.FieldOnSelf(side)) return foe.LengthSquared() <= w.Laws.FieldFar * w.Laws.FieldFar;
+            return Attacked(w, side);
+        }
+
+        /// <summary>Whether something of the opponent's is coming at this pilot from close by.</summary>
+        static bool Attacked(Arena w, int side)
+        {
             for (int k = 3 - side; k < w.B.Length; k += 2)
             {
                 if (w.B[k] == null) continue;
