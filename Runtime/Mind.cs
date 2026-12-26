@@ -144,9 +144,9 @@ namespace Mindsea {
                 case Op.plus:r=Scalar(a.X+b.X);break;
                 case Op.minus:r=Scalar(a.X-b.X);break;
                 case Op.mul:r=Scalar(a.X*b.X);break;
-                case Op.ratio:r=Scalar(Math.Abs(b.X)<0.0001f?0:a.X/b.X);break;
-                case Op.len:r=Scalar(a.Length());break;
-                case Op.dot:r=Scalar(V.Dot(a,b));break;
+                case Op.ratio:r=Scalar(Math.Abs(b.X)<0.0001f?0:(float)(a.X/b.X));break;
+                case Op.len:r=Scalar(Exact.Length(a));break;
+                case Op.dot:r=Scalar(Exact.Dot(a,b));break;
                 case Op.lt:r=Bool(a.X<b.X);break;
                 case Op.both:r=Bool(a.X!=0&&b.X!=0);break;
                 case Op.either:r=Bool(a.X!=0||b.X!=0);break;
@@ -154,8 +154,8 @@ namespace Mindsea {
                 case Op.add:r=a+b;break;
                 case Op.sub:r=a-b;break;
                 case Op.scale:r=a*b.X;break;
-                case Op.unit:r=a.LengthSquared()<1e-8f?V.Zero:V.Normalize(a);break;
-                case Op.cross:r=V.Cross(a,b);break;
+                case Op.unit:r=Exact.LengthSquared(a)<1e-8f?V.Zero:Exact.Normalize(a);break;
+                case Op.cross:r=Exact.Cross(a,b);break;
                 case Op.select:r=a.X!=0?b:c;break;
                 default:throw new InvalidOperationException();
                 }

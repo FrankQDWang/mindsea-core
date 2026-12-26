@@ -158,7 +158,7 @@ namespace Mindsea
             for (int i = 0; i < count; i++)
             {
                 double a = 2 * System.Math.PI * (i + .5) / count;
-                var foot = new V(-distance * (float)System.Math.Cos(a), 0, -distance * (float)System.Math.Sin(a));
+                var foot = new V(-distance * Exact.Sin(a + System.Math.PI / 2), 0, -distance * Exact.Sin(a));
                 pillars[i] = new Pillar(foot, radius, System.Array.IndexOf(broken, i) >= 0 ? brokenHeight : height);
             }
             return pillars;

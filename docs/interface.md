@@ -70,6 +70,26 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 - Unity 以 git 包的形式引入本仓库，缺少 `.meta` 的文件会被忽略。新增文件后运行 `python3 Tools~/make_metas.py`。
 - `main` 必须始终能编译并通过测试。
 
+## 同一局处处一样
+
+开局、规则版本、两套配置和每一步的 `InputFrame` 都一样，算出来的每一步就完全一样，一位不差。在 .NET 命令行、Unity 编辑器、Mac 程序（苹果芯片和英特尔）上核对过 160 局。Windows、手机、网页和 IL2CPP 还没有核对。
+
+以前不是这样。Unity 的 Mono 算小数时，中间的结果多留几位，.NET 每算一步就取整。160 局全都有差别，10 局连输赢都变了。`0.1.5` 起引擎每一步都明确取整，结果和 .NET 原来的一致，胜率表不用重测。**在 Unity 里录的旧录像，用新引擎重放会对不上。**
+
+要靠它分享录像，客户端要注意：
+
+- 录像存每一步交给 `Step` 的 `InputFrame`，不要重放时再算一遍。小数要一位不差地存，用 `BitConverter.SingleToInt32Bits`，或者写成 `"G9"`。
+- 自己摆开局时，把位置和速度的小数也存下来。
+- 不要改 `World` 里的东西，除了开局的位置和速度。
+
+改 `Runtime` 时：每次小数加减乘除的结果都要写 `(float)`，或者直接存进字段、传给方法、返回。向量的点乘、长度、归一、叉乘和取负用 `Exact` 里的，不用 `Vector3` 自带的。`Math.Sin`、`Math.Pow` 这类各个系统算得不一样，不能用。
+
+| 检查 | 查什么 |
+| --- | --- |
+| `dotnet run --project Tests~` | 读一遍源码，列出没有取整的地方；再把 160 局和 `Tests~/Fixtures/same.txt` 比对。不需要 Unity |
+| `Tools~/same.sh` | 同样的 160 局，在命令行、Unity 编辑器和打包的 Mac 程序里各跑一遍，全部比对。约两分半 |
+| `Tools~/same.sh --write` | 有意改了规则或陪练以后，先重写 `same.txt`，再比对 |
+
 ## 功法文件
 
 一套配置是一个文件夹：`1.light.mind`、`2.heavy.mind`、`body.mind`，数字是槽位，中间是材质。`mindsea/2` 比 `mindsea/1` 多三个输入：`stick`（玩家的移动指令）、`qi`（剩余灵力比例，0 到 1）和 `vein`（从这里指向灵脉中心的向量）。输入的名字不能再拿来给自己的行命名。

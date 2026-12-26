@@ -25,7 +25,7 @@ namespace Mindsea
             {
                 if (!reason) since[key] = -1;
                 else if (since[key] < 0 || since[key] > tick) since[key] = tick;
-                return reason && tick - since[key] >= (int)(Delay / Arena.Dt + .5f);
+                return reason && tick - since[key] >= (int)(float)((float)(Delay / Arena.Dt) + .5f);
             }
         }
 
@@ -37,8 +37,8 @@ namespace Mindsea
             bool cast = WantsSpell(w, side, foe) || WantsField(w, side, foe), guard = w.HasShield(side) && Attacked(w, side);
             return new InputFrame
             {
-                Aim = foe.LengthSquared() < 1e-8f ? V.UnitZ : V.Normalize(foe),
-                Held = (w.Tick + 37 * side) % 120 < hold * 120,
+                Aim = Exact.LengthSquared(foe) < 1e-8f ? V.UnitZ : Exact.Normalize(foe),
+                Held = (w.Tick + 37 * side) % 120 < (float)(hold * 120),
                 Cast = w.Feeding(side) ? w.SpellCharge[side] < 1 : reaction == null ? cast : reaction.Press(cast, w.Tick),
                 Shield = reaction == null ? guard : reaction.Press(guard, w.Tick, 1),
             };
@@ -47,15 +47,15 @@ namespace Mindsea
         static bool WantsSpell(Arena w, int side, V foe)
         {
             int spell = w.SpellIndex(side);
-            return spell >= 0 && w.B[spell] == null && w.Tick >= w.SpellReadyAt[side] && w.Qi[side] >= w.Laws.SpellCost + (w.Charged(side) ? w.Laws.ChargeCost : 0) + SpareQi * w.Laws.Qi
-                && foe.LengthSquared() <= w.Laws.SightRange * w.Laws.SightRange;
+            return spell >= 0 && w.B[spell] == null && w.Tick >= w.SpellReadyAt[side] && w.Qi[side] >= (float)((float)(w.Laws.SpellCost + (w.Charged(side) ? w.Laws.ChargeCost : 0)) + (float)(SpareQi * w.Laws.Qi))
+                && Exact.LengthSquared(foe) <= (float)(w.Laws.SightRange * w.Laws.SightRange);
         }
 
         /// <summary>A field around the agent goes up when something comes at it. A field further out goes up whenever the opponent is in reach.</summary>
         static bool WantsField(Arena w, int side, V foe)
         {
             if (!w.HasField(side) || w.Tick < w.FieldReadyAt[side] || w.Qi[side] < w.Laws.FieldCost) return false;
-            if (!w.FieldOnSelf(side)) return foe.LengthSquared() <= w.Laws.FieldFar * w.Laws.FieldFar;
+            if (!w.FieldOnSelf(side)) return Exact.LengthSquared(foe) <= (float)(w.Laws.FieldFar * w.Laws.FieldFar);
             return Attacked(w, side);
         }
 
@@ -66,8 +66,8 @@ namespace Mindsea
             {
                 if (w.B[k] == null) continue;
                 V way = w.B[side].P - w.B[k].P;
-                float far = way.Length();
-                if (far < DangerRange && V.Dot(w.B[k].Velocity - w.B[side].Velocity, way) > DangerSpeed * far) return true;
+                float far = Exact.Length(way);
+                if (far < DangerRange && Exact.Dot(w.B[k].Velocity - w.B[side].Velocity, way) > (float)(DangerSpeed * far)) return true;
             }
             return false;
         }

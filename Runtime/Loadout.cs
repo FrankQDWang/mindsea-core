@@ -175,7 +175,7 @@ namespace Mindsea
                         problems.Add(TalismanFile(k) + " 和 " + file + "：两张符贴在了同一件兵器上。一件兵器只能贴一张，把其中一张改贴自己（self）、法术（spell）或另一件兵器，或者去掉");
                 Check(file, Talismans[i].Script, true);
             }
-            if (total > laws.Sense) problems.Add("神识超出上限：用了 " + total + "，上限 " + laws.Sense + "，要减少 " + (total - laws.Sense));
+            if (total > laws.Sense) problems.Add("神识超出上限：用了 " + total + "，上限 " + laws.Sense + "，要减少 " + (float)(total - laws.Sense));
             return problems;
         }
 

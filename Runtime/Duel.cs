@@ -28,7 +28,7 @@ namespace Mindsea {
         static bool Key(string s){if(s=="1")return true;if(s=="0")return false;throw new FormatException("key");}
         static float Num(string s){float x=float.Parse(s,CultureInfo.InvariantCulture);if(!(Math.Abs(x)<=1))throw new FormatException("move");return x;}
         public InputFrame Frame(int seat,int t){
-            var f=frames[t];f.Aim=seat==0?V.UnitZ:-V.UnitZ;
+            var f=frames[t];f.Aim=seat==0?V.UnitZ:Exact.Negate(V.UnitZ);
             if(seat==1)f.Move=new V(-f.Move.X,f.Move.Y,-f.Move.Z);
             return f;
         }
@@ -45,8 +45,8 @@ namespace Mindsea {
             if(profile==3){y=-1.1f;k=.1f;s=2.75f;}
             for(int i=0;i<2;i++){
                 float sign=i==0?1:-1;
-                V p=w.B[i].P=V.UnitZ*5-new V(x,y,distance)*(.5f*sign);
-                w.B[i+2].P=p+new V(k,0,1)*sign;w.B[i+4].P=p+s*sign*V.UnitX;
+                V p=w.B[i].P=V.UnitZ*5-new V(x,y,distance)*(float)(.5f*sign);
+                w.B[i+2].P=p+new V(k,0,1)*sign;w.B[i+4].P=p+(float)(s*sign)*V.UnitX;
             }
         }
         public bool Finished{get{return World.Finished;}}

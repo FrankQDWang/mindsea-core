@@ -28,4 +28,5 @@ udotnet run --project Tests~ -- duel <配置文件夹> <配置文件夹>
 
 - 纯 C#，不引用 `UnityEngine`，可以脱离 Unity 批量跑对战和测试。
 - 这里是规则的唯一权威来源。[mindsea-arena](https://github.com/FrankQDWang/mindsea-arena) 只负责输入和表现，不自行计算伤害、灵力或碰撞。
+- 同样的开局和输入，在命令行和 Unity 里每一步都一位不差，见[同一局处处一样](docs/interface.md#同一局处处一样)。
 - 每次改动世界法则都要提升法则版本。功法和回放记录自己依赖的版本。
