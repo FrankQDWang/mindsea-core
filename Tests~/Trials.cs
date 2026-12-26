@@ -99,6 +99,8 @@ static class Trials
         public float AverageQi { get; set; }
         /// <summary>Share of the fight with less than 5% qi.</summary>
         public float OutOfQi { get; set; }
+        /// <summary>Share of the fight in which the techniques asked for more than one and a half times the force there is.</summary>
+        public float OutOfForce { get; set; }
     }
 
     sealed class FightReport
@@ -187,6 +189,7 @@ static class Trials
             {
                 sides[s].AverageQi += w.Qi[s] / Laws.Qi;
                 if (w.Qi[s] < .05f * Laws.Qi) sides[s].OutOfQi++;
+                if (w.Strain[s] > 1.5f) sides[s].OutOfForce++;
             }
             float gap = (w.B[0].P - w.B[1].P).Length();
             apart += gap;
@@ -203,6 +206,7 @@ static class Trials
             side.ShieldSpent = MathF.Round(w.ShieldSpent[s]);
             side.AverageQi = MathF.Round(side.AverageQi / w.Tick, 2);
             side.OutOfQi = MathF.Round(side.OutOfQi / w.Tick, 2);
+            side.OutOfForce = MathF.Round(side.OutOfForce / w.Tick, 2);
             for (int slot = 0; slot < side.Weapons.Count; slot++)
             {
                 WeaponReport weapon = side.Weapons[slot];
@@ -290,7 +294,7 @@ static class Trials
             Console.WriteLine($"{f.Distance} m，换位 {f.Seat}：{(f.Winner == "" ? "平手" : f.Winner + " 胜")}，{f.Seconds} 秒{(f.End == "time" ? "（时间到）" : f.End == "vein" ? "（占满灵脉）" : "")}，平均相距 {f.AverageDistance} m，互相可见 {f.InSight:P0}");
             foreach (SideReport s in f.Sides)
             {
-                Console.WriteLine($"  {s.Name}：剩 {s.Life} 血，独占灵脉 {s.VeinHeld} 秒，灵力平均 {s.AverageQi:P0}、见底 {s.OutOfQi:P0}，法术 {s.Casts} 次伤 {s.SpellDamage}，{(s.ShieldSpent > 0 ? $"灵盾挡下 {s.ShieldSaved}、花灵力 {s.ShieldSpent}，" : "")}符咒触发 {string.Join("/", s.Talismans.Select(t => t.Count))}，误伤自己 {s.SelfDamage}");
+                Console.WriteLine($"  {s.Name}：剩 {s.Life} 血，独占灵脉 {s.VeinHeld} 秒，灵力平均 {s.AverageQi:P0}、见底 {s.OutOfQi:P0}，推力不够 {s.OutOfForce:P0}，法术 {s.Casts} 次伤 {s.SpellDamage}，{(s.ShieldSpent > 0 ? $"灵盾挡下 {s.ShieldSaved}、花灵力 {s.ShieldSpent}，" : "")}符咒触发 {string.Join("/", s.Talismans.Select(t => t.Count))}，误伤自己 {s.SelfDamage}");
                 foreach (WeaponReport w in s.Weapons)
                     Console.WriteLine($"    {w.File}：命中 {w.Hits} 次伤 {w.Damage}，擦过 {w.NearMisses} 次{(w.ClosestMiss < 0 ? "" : $"（最近 {w.ClosestMiss} m，平均速度 {w.AverageSpeedNearFoe} m/s）")}，失控 {w.OutOfControl:P0}");
                 if (s.Wounds.Count > 0)

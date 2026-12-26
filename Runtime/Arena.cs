@@ -31,8 +31,10 @@ namespace Mindsea
     {
         public int Body, Other;
         public V Point, Normal;
-        /// <summary>Damage is what got through. Blocked is what the shield took.</summary>
+        /// <summary>Damage is the life lost at once. Blocked is what the shield took.</summary>
         public float Speed, Damage, Blocked;
+        /// <summary>What the weapon's nature made of the rest: life that will burn away, seconds of cold, seconds without control, qi lost.</summary>
+        public float Burn, Chill, Daze, Decay;
     }
 
     public enum EventKind { Cast, Burst, Talisman, Field, Release }
@@ -83,13 +85,22 @@ namespace Mindsea
         public readonly int[] BodyReads = new int[2];
         public readonly V[] MoveCommand = new V[2];
         public readonly float[] LastScale = new float[2];
+        /// <summary>The force each side's techniques asked for in the last step, against the most there is. Far above 1 most of the time means the weapon is too heavy for its technique.</summary>
+        public readonly float[] Strain = new float[2];
         public int CrossContacts;
         /// <summary>Steps in which something was caught between others and had to be settled.</summary>
         public int JammedTicks;
         /// <summary>Steps that lost time because their contacts never ended. Should stay 0.</summary>
         public int SaturatedTicks;
 
+        /// <summary>What the nature of weapons left on each pilot: life still to burn away, and seconds of cold and of lost control.</summary>
+        public readonly float[] Burn = new float[2], Chill = new float[2], Daze = new float[2];
+        readonly float[] cold = new float[2];       // how cold the weapon was that chilled, 0 when nothing is left of it
+        readonly float[] warm = new float[2], calm = new float[2];      // seconds until cold and thunder can take hold again
+
         readonly Mind[] minds;
+        readonly float[] steer;         // most a technique can turn this weapon at speed, or 0 when it is free
+        readonly float[] strength;      // a technique pushes a weapon of another mass this much harder than it was written to
         readonly V[] request, impulse;
 
         sealed class Charm
@@ -138,6 +149,8 @@ namespace Mindsea
             int size = spells + (first.Spell != null || second.Spell != null ? 2 : 0);
             B = new Body[size];
             minds = new Mind[size];
+            strength = new float[size];
+            steer = new float[size];
             request = new V[size];
             impulse = new V[size];
             fieldPush = new V[2, size];
@@ -173,7 +186,12 @@ namespace Mindsea
             {
                 int k = side + 2 + 2 * slot;
                 Weapon w = loadout.Weapons[slot];
-                B[k] = new Body(V.Zero, w.Material.Mass, w.Material.Radius, 0, w.Material);
+                Material made = w.Blueprint == null ? w.Material : Laws.Crafting.Make(w.Blueprint, Laws.Qi);
+                B[k] = new Body(V.Zero, made.Mass, made.Radius, 0, made);
+                strength[k] = made.Mass / w.Material.Mass;
+                float ease = Math.Max(1, Laws.HeavyMass / made.Mass);
+                if (ease == 1 || Laws.Crafting != null) steer[k] = Laws.SteerMost * ease * ease * ease;
+                if (steer[k] * made.Mass >= Laws.Force) steer[k] = 0;   // it cannot be pushed that hard anyway
                 if (w.Technique != null) minds[k] = Mind.Compile(w.Technique);
             }
             if (loadout.Spell != null)
@@ -262,6 +280,7 @@ namespace Mindsea
             Act(0, a);
             Act(1, b);
             PushFields();
+            Linger();
             Sweep();
             int holder = VeinHolder;
             if (holder >= 0) VeinHeld[holder]++;
@@ -299,7 +318,7 @@ namespace Mindsea
                 if (mind == null) continue;
                 Body carrier = B[k];
                 if (carrier == null) continue;      // a spell that is not condensed
-                if (k >= 2 && (k >= spells && feeding[side] || (me.P - carrier.P).LengthSquared() > Laws.LinkRange * Laws.LinkRange || Qi[side] <= 0))
+                if (k >= 2 && (k >= spells && feeding[side] || Daze[side] > 0 || (me.P - carrier.P).LengthSquared() > Laws.LinkRange * Laws.LinkRange || Qi[side] <= 0))
                 {
                     mind.Reset();
                     request[k] = V.Zero;
@@ -313,6 +332,7 @@ namespace Mindsea
                     if (k < 2) BodyReads[side]++;
                 }
                 request[k] = mind.Step(Look(side, k, frame, see, sample));
+                if (k >= 2 && k < spells) request[k] *= strength[k];
             }
         }
 
@@ -324,7 +344,7 @@ namespace Mindsea
         public V Ask(int body, InputFrame frame)
         {
             int side = body & 1;
-            if (minds[body] == null || B[body] == null || body >= spells && feeding[side]) return V.Zero;
+            if (minds[body] == null || B[body] == null || body >= spells && feeding[side] || body >= 2 && Daze[side] > 0) return V.Zero;
             V reach = B[side].P - B[body].P;
             if (body >= 2 && (reach.LengthSquared() > Laws.LinkRange * Laws.LinkRange || Qi[side] <= 0)) return V.Zero;
             Sample sample = Echo[side];
@@ -332,7 +352,8 @@ namespace Mindsea
             if (sample.Valid) sample.Age = (Tick % 6) * Dt;
             if (body < 2 && BodySensorOff[side]) sample = default(Sample);
             bool see = (B[side].P - B[1 - side].P).LengthSquared() <= Laws.SightRange * Laws.SightRange;
-            return minds[body].Ask(Look(side, body, frame, see, sample));
+            V answer = minds[body].Ask(Look(side, body, frame, see, sample));
+            return body >= 2 && body < spells ? answer * strength[body] : answer;
         }
 
         View Look(int side, int k, InputFrame frame, bool see, Sample sample)
@@ -585,6 +606,44 @@ namespace Mindsea
             Hits[pilot]++;
         }
 
+        /// <summary>Turns the part of a wound that belongs to the weapon's nature into its effect, and returns what is left to wound directly.
+        /// A shield does not hold the fire back.</summary>
+        float Turn(int pilot, Material weapon, float whole, float damage, ref Impact note)
+        {
+            float heat = damage * Math.Abs(weapon.Heat), thunder = damage * Math.Abs(weapon.Thunder);
+            if (weapon.Heat < 0) heat = warm[pilot] > 0 ? 0 : Math.Min(heat, Laws.ChillMost / Laws.ChillWorth);
+            if (weapon.Thunder > 0) thunder = calm[pilot] > 0 ? 0 : Math.Min(thunder, Laws.DazeMost / Laws.DazeWorth);
+            if (weapon.Heat > 0) Burn[pilot] += note.Burn = whole * weapon.Heat * Laws.BurnWorth;
+            else if (heat > 0)
+            {
+                Chill[pilot] = note.Chill = heat * Laws.ChillWorth;
+                warm[pilot] = note.Chill + Laws.ChillRest;
+                cold[pilot] = -weapon.Heat;
+            }
+            if (weapon.Thunder < 0) Qi[pilot] -= note.Decay = Math.Min(Qi[pilot], thunder * Laws.DecayWorth);
+            else if (thunder > 0)
+            {
+                Daze[pilot] = note.Daze = thunder * Laws.DazeWorth;
+                calm[pilot] = note.Daze + Laws.DazeRest;
+            }
+            return damage - heat - thunder;
+        }
+
+        void Linger()
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                float burnt = Math.Min(Burn[side], Laws.BurnRate * Dt);
+                Burn[side] -= burnt;
+                HP[side] = Math.Max(0, HP[side] - burnt);
+                Chill[side] = Math.Max(0, Chill[side] - Dt);
+                if (Chill[side] <= 0) cold[side] = 0;
+                Daze[side] = Math.Max(0, Daze[side] - Dt);
+                warm[side] = Math.Max(0, warm[side] - Dt);
+                calm[side] = Math.Max(0, calm[side] - Dt);
+            }
+        }
+
         // Force and qi --------------------------------------------------------------------
 
         static V Cap(V v, float c) { return v.LengthSquared() > c * c ? V.Normalize(v) * c : v; }
@@ -593,6 +652,8 @@ namespace Mindsea
         {
             return Math.Max(0, V.Dot(b.Velocity, j) + j.LengthSquared() / (2 * b.Mass));
         }
+
+        float Flow(int k) { return k < spells ? B[k].Material.Flow : 1; }
 
         /// <summary>Qi needed to give every weapon its impulse, scaled by s, including the pilot's recoil.</summary>
         float Price(int side, float s)
@@ -603,13 +664,13 @@ namespace Mindsea
             {
                 if (B[k] == null) continue;
                 V j = impulse[k] * s;
-                length += j.Length();
+                length += j.Length() / Flow(k);
                 recoil -= j;
             }
             // Summed in the 0.1c order. Another order rounds differently and changes recorded matches.
             float price = 2 * length;
             for (int k = side + 2; k < B.Length; k += 2)
-                if (B[k] != null) price += Work(B[k], impulse[k] * s);
+                if (B[k] != null) price += Work(B[k], impulse[k] * s) / Flow(k);
             return price + Work(B[side], recoil);
         }
 
@@ -617,8 +678,8 @@ namespace Mindsea
         V Steer(int k, V j)
         {
             Body b = B[k];
-            if (b == null || (k < spells ? Laws.SteerMost <= 0 || b.Mass < Laws.HeavyMass : SpellCharge[k & 1] <= 0)) return j;
-            float most = k < spells ? Laws.SteerMost : Laws.ChargeSteer / SpellCharge[k & 1];
+            if (b == null || (k < spells ? steer[k] <= 0 : SpellCharge[k & 1] <= 0)) return j;
+            float most = k < spells ? steer[k] : Laws.ChargeSteer / SpellCharge[k & 1];
             float speed = b.Velocity.Length();
             if (speed <= Laws.SteerFrom) return j;
             V ahead = b.Velocity / speed, along = ahead * V.Dot(j, ahead);
@@ -629,6 +690,7 @@ namespace Mindsea
         {
             float wanted = 0;
             for (int k = side + 2; k < B.Length; k += 2) wanted += request[k].Length();
+            Strain[side] = wanted / Laws.Force;
             float share = Laws.Force / Math.Max(Laws.Force, wanted);
             for (int k = side + 2; k < B.Length; k += 2) impulse[k] = Steer(k, request[k] * (Dt * share));
 
@@ -648,7 +710,7 @@ namespace Mindsea
             LastScale[side] = s * share;
             bool drained = s < 1 && Qi[side] <= flow;   // drop the last unusable remainder
             Qi[side] = drained ? 0 : Math.Max(0, Qi[side] - Price(side, s));
-            Qi[side] = Math.Min(Laws.Qi, Qi[side] + Laws.QiRegen * Dt);
+            Qi[side] = Math.Min(Laws.Qi, Qi[side] + Laws.QiRegen * (1 - Laws.ChillRegen * cold[side]) * Dt);
 
             V total = V.Zero;
             for (int k = side + 2; k < B.Length; k += 2)
@@ -661,7 +723,7 @@ namespace Mindsea
             Body me = B[side];
             // A body technique replaces the stick. Recoil and limits still apply.
             MoveCommand[side] = Cap(minds[side] == null ? frame.Move : request[side], 1);
-            V velocity = me.Velocity - total / me.Mass + MoveCommand[side] * (Laws.PilotAcceleration * Dt);
+            V velocity = me.Velocity - total / me.Mass + MoveCommand[side] * (Laws.PilotAcceleration * (1 - Laws.ChillPace * cold[side]) * Dt);
             if (Laws.PilotDrag > 0) velocity -= me.Velocity * (Laws.PilotDrag * Dt);
             me.Velocity = Cap(velocity, Laws.PilotSpeed);
         }
@@ -845,7 +907,7 @@ namespace Mindsea
             Body p = B[x];
             float speed = V.Dot(wall, p.Velocity);
             p.Velocity -= (x < 2 ? Laws.PilotWallBounce : Laws.WallBounce) * speed * wall;
-            Report(x, -1, p.P + wall * p.Radius, -wall, speed, 0, 0);
+            Report(x, -1, p.P + wall * p.Radius, -wall, speed, 0);
         }
 
         void HitBody(int x, int y, V normal)
@@ -854,23 +916,26 @@ namespace Mindsea
             float closing = V.Dot(normal, p.Velocity - q.Velocity);
             float mu = p.Mass * q.Mass / (p.Mass + q.Mass);
             if (x >= 2 && (x & 1) != (y & 1)) CrossContacts++;
-            float whole = 0, damage = 0;
+            float whole = 0, through = 0, damage = 0;
+            var turned = default(Impact);
             if (x < 2 && y >= 2)
             {
-                whole = Math.Max(0, .5f * mu * closing * closing - Laws.DamageThreshold) * Laws.DamageScale;
-                damage = Shielded(x, y & 1, normal, whole);
+                whole = Math.Max(0, .5f * mu * closing * closing - Laws.DamageThreshold) * Laws.DamageScale * q.Material.Edge;
+                through = Shielded(x, y & 1, normal, whole);
+                damage = (x & 1) == (y & 1) ? through : Turn(x, q.Material, whole, through, ref turned);
                 Hurt(x, y & 1, damage);
             }
             V push = normal * (Laws.HitBounce * closing * mu);
             p.Velocity = Cap(p.Velocity - push / p.Mass, Top(x));
             q.Velocity = Cap(q.Velocity + push / q.Mass, Top(y));
-            Report(x, y, q.P - normal * q.Radius, normal, closing, damage, whole - damage);
+            Report(x, y, q.P - normal * q.Radius, normal, closing, damage, whole - through, turned);
         }
 
-        void Report(int body, int other, V point, V normal, float speed, float damage, float blocked)
+        void Report(int body, int other, V point, V normal, float speed, float damage, float blocked = 0, Impact note = default)
         {
             if (ImpactCount == Impacts.Length) return;
-            Impacts[ImpactCount++] = new Impact { Body = body, Other = other, Point = point, Normal = normal, Speed = speed, Damage = damage, Blocked = blocked };
+            note.Body = body; note.Other = other; note.Point = point; note.Normal = normal; note.Speed = speed; note.Damage = damage; note.Blocked = blocked;
+            Impacts[ImpactCount++] = note;
         }
     }
 }

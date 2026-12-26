@@ -7,7 +7,9 @@ namespace Mindsea
     {
         public readonly Material Material;
         public readonly string Technique;
-        public Weapon(Material material, string technique) { Material = material; Technique = technique; }
+        /// <summary>When there is one, the weapon is made from it, and Material is only what the technique was written for.</summary>
+        public readonly string Blueprint;
+        public Weapon(Material material, string technique, string blueprint = null) { Material = material; Technique = technique; Blueprint = blueprint; }
     }
 
     /// <summary>A mindsea/3 script bound to one body. It pushes that body when its condition holds.</summary>
@@ -55,6 +57,7 @@ namespace Mindsea
         /// Also "spell.mind", and "talisman1.self.mind" where the middle part is self, spell or a weapon slot.
         /// "field.self.mind" or "field.aim.mind" takes the place of a spell.
         /// "spell.charge.mind" is a spell that can be fed before it flies, and "shield.self.mind" is the shield.
+        /// "1.craft" is the blueprint of the weapon in slot 1. Without it the weapon is the common one its technique names.
         /// </summary>
         public static Loadout FromFiles(string name, IEnumerable<KeyValuePair<string, string>> files)
         {
@@ -62,9 +65,17 @@ namespace Mindsea
             string body = null, spell = null, field = null, shield = null;
             bool onSelf = true, charged = false;
             var talismans = new SortedDictionary<int, Talisman>();
+            var blueprints = new Dictionary<int, string>();
             foreach (var file in files)
             {
                 string[] parts = file.Key.Split('.');
+                if (parts[parts.Length - 1] == "craft")
+                {
+                    int place;
+                    if (parts.Length != 2 || !int.TryParse(parts[0], out place) || place < 1) throw new FormatException(file.Key + "：图纸的文件名要写成 1.craft，数字是兵器槽位");
+                    blueprints.Add(place, file.Value);
+                    continue;
+                }
                 if (parts[parts.Length - 1] != "mind") continue;
                 if (file.Key == "body.mind") { body = file.Value; continue; }
                 if (file.Key == "spell.mind" || file.Key == "spell.charge.mind")
@@ -105,6 +116,11 @@ namespace Mindsea
                 if (used != next++) throw new FormatException("兵器槽位要从 1 开始连续编号");
             var weapons = new Weapon[slots.Count];
             slots.Values.CopyTo(weapons, 0);
+            foreach (var b in blueprints)
+            {
+                if (b.Key > weapons.Length) throw new FormatException(b.Key + ".craft：槽位 " + b.Key + " 没有兵器的功法，要配一份 " + b.Key + ".light.mind 之类的文件");
+                weapons[b.Key - 1] = new Weapon(weapons[b.Key - 1].Material, weapons[b.Key - 1].Technique, b.Value);
+            }
             var bound = new Talisman[talismans.Count];
             talismans.Values.CopyTo(bound, 0);
             return new Loadout(name, weapons, body, spell, bound, field, onSelf, shield, charged);
@@ -133,6 +149,16 @@ namespace Mindsea
                 catch (FormatException e) { problems.Add(file + "：" + e.Message); }
             }
             for (int i = 0; i < Weapons.Length; i++) Check(i + 1 + "." + Weapons[i].Material.Id + ".mind", Weapons[i].Technique, false);
+            for (int i = 0; i < Weapons.Length; i++)
+            {
+                if (Weapons[i].Blueprint == null) continue;
+                try
+                {
+                    if (laws.Crafting == null) throw new FormatException("规则 " + laws.Version + " 里还没有炼器");
+                    laws.Crafting.Make(Weapons[i].Blueprint, laws.Qi);
+                }
+                catch (FormatException e) { problems.Add(i + 1 + ".craft：" + e.Message); }
+            }
             Check("body.mind", Body, false);
             Check(SpellFile, Spell, false);
             Check(FieldOnSelf ? "field.self.mind" : "field.aim.mind", Field, false, true);

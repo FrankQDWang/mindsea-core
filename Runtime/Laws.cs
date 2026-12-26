@@ -10,12 +10,20 @@ namespace Mindsea
         public Pillar(V foot, float radius, float height) { Foot = foot; Radius = radius; Height = height; }
     }
 
-    /// <summary>What a weapon is made of. Its behaviour comes from the technique written on it.</summary>
+    /// <summary>What a weapon is, whoever made it. Its behaviour comes from the technique written on it.</summary>
     public sealed class Material
     {
+        /// <summary>"light", "heavy" or "stone" for the weapons everybody has, "craft" for one made from a blueprint.</summary>
         public readonly string Id;
         public readonly float Mass, Radius;
-        Material(string id, float mass, float radius) { Id = id; Mass = mass; Radius = radius; }
+        /// <summary>Flow divides the qi it takes to push the weapon. Edge multiplies its wounds.</summary>
+        public readonly float Flow, Edge;
+        /// <summary>The share of a wound that turns into something else. Fire is + and cold is -, thunder is + and decay is -.</summary>
+        public readonly float Heat, Thunder;
+        internal Material(string id, float mass, float radius, float flow = 1, float edge = 1, float heat = 0, float thunder = 0)
+        {
+            Id = id; Mass = mass; Radius = radius; Flow = flow; Edge = edge; Heat = heat; Thunder = thunder;
+        }
 
         public static readonly Material LightSword = new Material("light", 1, .12f);
         public static readonly Material HeavySword = new Material("heavy", 3, .20f);
@@ -53,8 +61,16 @@ namespace Mindsea
         public float WallBounce = 1.6f, HitBounce = 1.55f;
         // A weapon of HeavyMass or more is hard to steer once it is faster than SteerFrom: its technique can then change
         // its velocity sideways by SteerMost m/s2 at most. Speeding up and braking stay free. 0 means no limit.
+        // For lighter weapons the limit rises with the cube of the mass ratio. At 1 kg it is out of reach.
         public float SteerMost, HeavyMass = 3, SteerFrom = 4;
         public float DamageThreshold = 24, DamageScale = .12f;
+        // How weapons are made, or null when only the three common ones exist, and what one point of a wound turns into.
+        public Crafting Crafting;
+        public float BurnWorth = 1.1f, BurnRate = 2;                               // points of life, lost at this rate per second
+        // Cold and thunder take no more of a wound than they need for their longest effect, and rest afterwards. What they do not take wounds directly.
+        public float ChillWorth = 3, ChillMost = 2, ChillRest = 2, ChillPace = 1.25f, ChillRegen = 1;       // seconds, in which the pilot's push and qi recovery lose this much times the weapon's cold
+        public float DazeWorth = 2, DazeMost = 1, DazeRest = 2;               // seconds without control over weapons and spell, at most, and safe afterwards
+        public float DecayWorth = 110;                                          // qi
 
         // Spell: a ball of condensed qi that bursts. The burst fades to nothing at BurstRange.
         public float SpellCost = 500, SpellGap = 8, SpellLife = 4, SpellMass = .5f, SpellRadius = .25f;
@@ -99,18 +115,18 @@ namespace Mindsea
         /// Drag makes 13 m/s² settle at 7.5 m/s, so a pilot stops when the player lets go.
         /// Qi refills in 15 s. The numbers were searched so that the different styles in Tests~/Loadouts can all win.
         /// </summary>
-        public static readonly Laws Draft02 = Draft("0.2-draft.13", 8);
+        public static readonly Laws Draft02 = Draft("0.2-draft.14", 8, true);
 
         /// <summary>The laws a recorded battle was fought under, or null when this engine no longer has them.</summary>
         public static Laws Find(string version)
         {
             if (version == Draft02.Version) return Draft02;
-            if (version == "0.2-draft.12") return Draft(version, 8);          // 13 without shields and charged spells
+            if (version == "0.2-draft.13" || version == "0.2-draft.12") return Draft(version, 8);     // 12 is 13 without shields and charged spells
             if (version == "0.2-draft.11" || version == "0.2-draft.10") return Draft(version, 0);     // 10 is 11 without fields
             return version == V01c.Version ? V01c : null;
         }
 
-        static Laws Draft(string version, float steer)
+        static Laws Draft(string version, float steer, bool crafting = false)
         {
             return new Laws
             {
@@ -122,7 +138,7 @@ namespace Mindsea
                 PilotSpeed = 7.5f, PilotAcceleration = 13, PilotDrag = 13 / 7.5f,
                 Qi = 3000, QiRegen = 200, QiRate = 1000,
                 Force = 150, CarrierSpeed = 28, ScanRange = 4.2f, DamageThreshold = 10, DamageScale = .02f, OneTalismanPerWeapon = true,
-                Sense = 120, SteerMost = steer,
+                Sense = 120, SteerMost = steer, Crafting = crafting ? Crafting.Draft() : null,
                 Vein = new V(0, 2.5f, 0), VeinRadius = 4, VeinTicks = 90 * 60,
             };
         }

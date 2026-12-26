@@ -33,11 +33,13 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | `world.InVein(side)` | 该方现在是否在灵脉里。双方都在就是争夺中，谁都不计时 |
 | `world.Laws.Vein` `world.Laws.VeinRadius` | 灵脉的球心和半径，用来画范围。`VeinTicks` 为 0 表示没有灵脉 |
 | `world.MoveCommand[side]` | 本步的移动指令，用来选动作 |
-| `world.Impacts[0..ImpactCount]` | 本步的接触，最多记 32 次，用来触发特效和受击动作。`Other` 为 -1 表示墙或石柱。灵团炸伤修士时 `Speed` 为 0，`Other` 是灵团下标。`Damage` 是真正受到的伤害，`Blocked` 是灵盾挡掉的 |
+| `world.Impacts[0..ImpactCount]` | 本步的接触，最多记 32 次，用来触发特效和受击动作。`Other` 为 -1 表示墙或石柱。灵团炸伤修士时 `Speed` 为 0，`Other` 是灵团下标。`Damage` 是真正受到的伤害，`Blocked` 是灵盾挡掉的。兵器带性时另有 `Burn`（之后会烧掉的血）、`Chill` 和 `Daze`（秒）、`Decay`（灵力）。灼烧掉血时不会再有接触 |
 | `world.Events[0..EventCount]` | 本步事件：`Cast` 凝聚、`Burst` 炸开、`Talisman` 符咒触发、`Release` 蓄势的灵团松手飞出（`Strength` 是灌了多少，0 到 1）、`Field` 放下一个场（这时还没生效，`Point` 是球心，`Strength` 是半径，`Body` 是施法者）。含所属方 `Side`、物体 `Body`、符咒序号 `Index`（从 0 起）、位置 `Point`、方向 `Direction`、强度 `Strength`（m/s） |
+| `world.Burn[side]` `world.Chill[side]` `world.Daze[side]` | 身上还剩多少灼烧（血）、冻住和失控（秒） |
+| `world.Strain[side]` | 功法要的推力是上限的几倍。长时间超过 1.5，说明兵器太重，这套功法带不动 |
 | `world.Laws` | 场地尺寸、石柱、上限 |
 
-`Laws.Find(version)` 返回录像当时的规则：现行版本、`0.2-draft.12`、`0.2-draft.11`、`0.2-draft.10` 和 `0.1c`，别的返回 `null`。重放旧录像时用它，不要用 `Laws.Draft02`。
+`Laws.Find(version)` 返回录像当时的规则：现行版本、`0.2-draft.13`、`0.2-draft.12`、`0.2-draft.11`、`0.2-draft.10` 和 `0.1c`，别的返回 `null`。重放旧录像时用它，不要用 `Laws.Draft02`。
 
 `InputFrame`：`Aim` 瞄准方向，`Move` 移动（世界坐标，长度不超过 1），`Held` 和 `Alt` 主副键，`Focus` 把按键只发给某个兵器槽位。`Cast` 是施法键的按住状态，引擎自己判断按下的瞬间。灵团和场共用这个键，蓄势的灵团要一直按着才会灌。`Shield` 是灵盾的键，按住有效，只有 `shield.self.mind` 能读到。
 
@@ -46,6 +48,20 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 `world.Ask(body, frame)` 返回 `B[body]` 的功法在下一步会对这份输入给出的推力，只读，不影响战斗，也不改功法的记忆。分别用按住和不按副键的 `frame` 各问一次，结果相同，就说明副键此刻不起作用。没有功法、物体不在或已失去控制时返回零。下一步里灵团的凝聚和炸开不计入。功法每两步执行一次，在不执行的那一步问，得到的是“现在执行会怎样”。
 
 坐标与 Unity 一致：左手系，+Y 向上，单位米，地面 y = 0。修士的 `P` 在身体中心，脚底在 `P.Y - Radius - HalfHeight`。
+
+## 炼器
+
+规则在 `Laws.Crafting`，没有炼器的旧版本是 `null`。
+
+| 调用 | 作用 |
+| --- | --- |
+| `crafting.Stuffs` `crafting.Works` | 料表和工表 |
+| `crafting.Read(文字)` | 读成 `Blueprint`。写错抛 `FormatException`，写明第几行 |
+| `blueprint.ToString()` | 写回文字，再读一遍得到同一张图纸 |
+| `crafting.Work(blueprint, 灵力上限)` | 推演，返回 `Outcome`：`Failure`（`None`、`Wild` 炸炉、`Light`、`Heavy`、`Qi`）、`Why` 中文原因、`Material` 成品、`Stages` 合料后和每道工后的样子、`Qi` 开炉用灵、`Clash` 相冲。炸炉时 `Stages` 最后一项就是出事的那一步 |
+| `new Weapon(材质, 功法, 图纸文字)` | 带图纸的兵器。材质是功法原来为哪种兵器写的，用来换算推力 |
+
+炼出来的 `Material` 的 `Id` 是 `craft`，`Heat` 正是火、负是寒，`Thunder` 正是雷、负是蚀。
 
 ## 约束
 
@@ -59,6 +75,7 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 
 可选的还有：
 
+- `1.craft`：1 号兵器的图纸，见[炼器](laws-0.2-draft.md#炼器)。没有它就是文件名写的那种兵器。
 - `spell.mind`：灵团怎么飞，写法和兵器相同。
 - `spell.charge.mind`：能蓄势的灵团，写法和 `spell.mind` 相同。
 - `field.self.mind` 或 `field.aim.mind`：放一个场。这两个文件和两种灵团，一共只能带一个。能读的输入较少，见[法则](laws-0.2-draft.md#场)。

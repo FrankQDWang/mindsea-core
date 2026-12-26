@@ -308,6 +308,97 @@ static class ArenaTests
         Test(AgentPilot.Read(w, 0).Shield && !AgentPilot.Read(w, 0, 1, new AgentPilot.Reaction()).Shield, "an agent raises it against a sword, as late as it is told to");
     }
 
+    static void Makings()
+    {
+        Crafting c = L.Crafting;
+        string Refusal(Action act) { try { act(); return ""; } catch (FormatException e) { return e.Message; } }
+        Outcome Made(string text) { return c.Work(c.Read(text), L.Qi); }
+
+        const string Frost = "器 寒锋\n料 寒铁 1 精铁 0.5   # 试\n工 淬寒泉 0.1 养灵\n";
+        Blueprint print = c.Read(Frost);
+        Test(print.Name == "寒锋" && print.Parts.Length == 2 && print.Works.Length == 2 && c.Read(print.ToString()).ToString() == print.ToString(), "a blueprint reads back from its own text");
+        Material one = Made(Frost).Material, two = Made(print.ToString()).Material;
+        Test(one.Mass == two.Mass && one.Radius == two.Radius && one.Flow == two.Flow && one.Edge == two.Edge && one.Heat == two.Heat && one.Thunder == two.Thunder, "the same blueprint gives the same weapon");
+        Test(one.Id == "craft" && Math.Abs(one.Mass - 1.6f) < 1e-5f && one.Heat < 0 && one.Thunder == 0, "a blueprint adds its materials up");
+
+        Test(Made(Crafting.Light).Material == Material.LightSword && Made(Crafting.Heavy).Material == Material.HeavySword && Made(Crafting.Stone).Material == Material.Stone, "the common weapons have blueprints");
+        Test(Refusal(() => c.Read("器 甲\n料 秘银 1")).StartsWith("第 2 行：没有叫 秘银 的料"), "an unknown material is named with its line");
+        Test(Refusal(() => c.Read("料 精铁 1\n工 折锻 折锻 养灵")).Contains("最多做"), "there is a limit to works");
+        Test(Refusal(() => c.Read("料 精铁 0")).Contains("份数") && Refusal(() => c.Read("料 精铁 1e3")).Contains("份数") && Refusal(() => c.Read("料 精铁 1 精铁 1")).Contains("两次"), "odd amounts are refused");
+        Test(Refusal(() => c.Read("料 寒铁 1\n工 淬寒泉 0.5")).Contains("0.25") && Refusal(() => c.Read("工 养灵")).Contains("缺少 料"), "a quenching has limits and materials are needed");
+
+        Outcome wild = Made("料 赤铜 1\n工 淬地火 0.25 折锻");
+        Test(wild.Failure == Failure.Wild && wild.Stages.Count == 2 && wild.Material == null && wild.Why.Contains("淬地火"), "too much nature blows the furnace up at that step");
+        Test(Made("料 青竹 0.5").Failure == Failure.Light && Made("料 精铁 6 青石 1").Failure == Failure.Heavy && Made("料 精铁 5\n工 折锻 折锻").Failure == Failure.Qi, "each failure has its own kind");
+        Outcome fight = Made("料 寒铁 1 赤铜 1");
+        Test(Math.Abs(fight.Clash - .4f) < .01f && fight.Material.Flow < .65f && Math.Abs(fight.Material.Heat) < .01f, "materials that fight each other slow the qi");
+        foreach (Work w in c.Works) Test(w.Quenches ? c.QuenchFlow > 0 : Math.Min(Math.Min(w.Mass, w.Flow), Math.Min(w.Edge, w.Nature)) < 1, w.Name + " costs something");
+
+        // One sword at 20 m/s into the chest of side 0. The technique is written for a light sword.
+        Arena Hit(string blueprint, string shield = null)
+        {
+            var w = new Arena(L, new Loadout("a", new[] { new Weapon(Material.LightSword, Thrust) }, shield: shield), new Loadout("b", new[] { new Weapon(Material.LightSword, Still, blueprint) }));
+            w.B[0].P = new V(0, 5, -4); w.B[1].P = new V(0, 5, 4); w.B[2].P = new V(12, 5, -4); w.B[3].P = new V(-12, 5, 4);
+            Run(w, 60, default);
+            w.B[3].P = w.B[0].P + V.UnitX * 1.5f;
+            w.B[3].Velocity = -V.UnitX * 25;
+            for (int i = 0; i < 6; i++) { w.Step(default, default); for (int k = 0; k < w.ImpactCount; k++) if (w.Impacts[k].Body == 0 && w.Impacts[k].Speed > 1) return w; }
+            throw new Exception("no hit");
+        }
+        Impact Blow(Arena w) { for (int k = 0; k < w.ImpactCount; k++) if (w.Impacts[k].Body == 0) return w.Impacts[k]; return default; }
+        float plain = L.Life - Hit(null).HP[0];
+        Test(plain > 1 && L.Life - Hit("料 精铁 1").HP[0] == plain, "a sword from the public blueprint hits like the common one");
+        Arena f = Hit("料 赤铜 0.9091"), i0 = Hit("料 寒铁 0.9091"), t = Hit("料 雷击木 1.4286"), d = Hit("料 蚀骨 1.25");
+        float taken = L.Life - f.HP[0], burn = Blow(f).Burn;
+        Test(burn > .3f && f.Burn[0] > 0 && taken < plain, "a fire sword leaves part of its wound to burn");
+        Run(f, 120, default);
+        Test(f.Burn[0] == 0 && Math.Abs(L.Life - f.HP[0] - taken - burn) < .02f, "the fire burns out and takes what it promised");
+        Test(Blow(i0).Chill > 0 && i0.Chill[0] > 0 && Blow(t).Daze > 0 && Blow(d).Decay > 0 && d.Qi[0] < i0.Qi[0], "cold, thunder and decay each leave their own mark");
+
+        V Speed(Arena w, InputFrame keys, int body, int steps) { V v = w.B[body].Velocity; Run(w, steps, keys); return w.B[body].Velocity - v; }
+        i0.B[0].Velocity = V.Zero;
+        float slow = Speed(i0, new InputFrame { Move = V.UnitX }, 0, 1).X;
+        while (i0.Chill[0] > 0) i0.Step(default, default);
+        i0.B[0].Velocity = V.Zero;
+        i0.Qi[0] = 100;
+        float quick = Speed(i0, new InputFrame { Move = V.UnitX }, 0, 1).X;
+        Test(i0.Chill[0] == 0 && Math.Abs(slow / quick - (1 - L.ChillPace * .4f)) < .01f, "cold slows the pilot until it wears off");
+        i0 = Hit("料 寒铁 0.9091");
+        i0.Qi[0] = 100;
+        i0.Step(default, default);
+        Test(Math.Abs(i0.Qi[0] - 100 - L.QiRegen * Arena.Dt * (1 - L.ChillRegen * .4f)) < .01f, "cold slows the recovery of qi");
+        var thrust = new InputFrame { Aim = V.UnitZ, Held = true };
+        t.Daze[0] = 1;
+        Test(Speed(t, thrust, 2, 30).Length() < 1e-4f && t.Ask(2, thrust) == V.Zero, "thunder takes the weapons out of control");
+        t.Daze[0] = 0;
+        Test(Speed(t, thrust, 2, 30).Length() > 5, "control comes back");
+
+        // The same technique moves a sword of twice the mass alike, and pays for it.
+        Arena Push(string blueprint)
+        {
+            var w = new Arena(L, new Loadout("a", new[] { new Weapon(Material.LightSword, "mindsea/2\np num 20\nf scale aim p\npush f", blueprint) }), new Loadout("b", new[] { new Weapon(Material.LightSword, Still) }));
+            Spawn.Place(w, 12);
+            w.Qi[0] = 1000;
+            Run(w, 20, new InputFrame { Aim = V.UnitY });
+            return w;
+        }
+        Arena light = Push(null), twice = Push("料 精铁 2"), easy = Push("料 精铁 1\n工 养灵");
+        Test(Math.Abs(light.B[2].Velocity.Y - twice.B[2].Velocity.Y) < .01f && twice.Qi[0] < light.Qi[0], "a technique drives a heavier sword at the same pace for more qi");
+        Test(light.Strain[0] < 1 && Math.Abs(twice.Strain[0] / light.Strain[0] - 2) < .01f, "a heavier sword asks its technique for more force");
+        Test(easy.Qi[0] > light.Qi[0], "qi flows better through a nourished sword");
+
+        var files = new Dictionary<string, string> { { "1.light.mind", Still }, { "1.craft", Frost } };
+        Loadout read = Loadout.FromFiles("x", files);
+        Test(new Arena(L, read, read).B[2].Material.Heat < 0 && read.Problems(L).Count == 0, "a blueprint is read from its file");
+        Test(read.Problems(Laws.Find("0.2-draft.13")).Count == 1, "older laws know no crafting");
+        files["1.craft"] = "料 赤铜 1\n工 淬地火";
+        Test(Loadout.FromFiles("x", files).Problems(L).Count == 0, "a hot sword at the limit still holds");
+        files["1.craft"] = "料 赤铜 1\n工 淬地火 0.25";
+        Test(Loadout.FromFiles("x", files).Problems(L)[0].StartsWith("1.craft：炸炉"), "a failed making is a problem of the loadout");
+        files.Add("2.craft", Frost);
+        Test(Refusal(() => Loadout.FromFiles("x", files)).Contains("2.craft"), "a blueprint needs a technique in its slot");
+    }
+
     static void Steering()
     {
         const string Side = "mindsea/2\np num 1000\nf scale up p\npush f", Back = "mindsea/2\np num -1000\nf scale aim p\npush f";
@@ -711,6 +802,7 @@ static class ArenaTests
         Steering();
         Charges();
         Shields();
+        Makings();
         bool rejected = false;
         try { Mind.Compile("mindsea/1\npush stick"); } catch (FormatException) { rejected = true; }
         Test(rejected, "mindsea/1 does not know the stick");
