@@ -124,6 +124,8 @@ namespace Mindsea
         /// <summary>How hard each side's shield is, 0 to 1, and where its qi is gathered: zero is evenly around, a unit vector is all on that side.</summary>
         public readonly float[] ShieldHard = new float[2];
         public readonly V[] ShieldAt = new V[2];
+        /// <summary>For how many seconds each shield has been held gathered on one side, less the time it rested.</summary>
+        public readonly float[] ShieldTired = new float[2];
         /// <summary>Points of life each side's shield has saved, the qi it has used, and the tick it first saved something, or -1.</summary>
         public readonly float[] ShieldSaved = new float[2], ShieldSpent = new float[2];
         public readonly int[] ShieldFirst = { -1, -1 };
@@ -576,7 +578,9 @@ namespace Mindsea
             float step = Dt / Laws.ShieldHarden;
             float hard = Math.Max(0, Math.Min(1, ShieldHard[side] + (mind.Fired ? step : -step)));
             ShieldAt[side] = ShieldHard[side] <= 0 ? shieldWish[side] : ShieldAt[side] + Cap(shieldWish[side] - ShieldAt[side], step);
-            float upkeep = hard * (Laws.ShieldEvenUpkeep + (Laws.ShieldSideUpkeep - Laws.ShieldEvenUpkeep) * ShieldAt[side].Length()) * Dt;
+            float gathered = ShieldAt[side].Length();
+            float upkeep = hard * (Laws.ShieldEvenUpkeep + (Laws.ShieldSideUpkeep + Laws.ShieldTiring * ShieldTired[side] - Laws.ShieldEvenUpkeep) * gathered) * Dt;
+            ShieldTired[side] = Math.Max(0, ShieldTired[side] + (2 * hard * gathered - 1) * Dt);
             if (upkeep > Qi[side]) hard = upkeep = 0;
             ShieldHard[side] = hard;
             Spend(side, upkeep);

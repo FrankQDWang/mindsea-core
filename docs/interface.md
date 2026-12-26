@@ -19,6 +19,7 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | `world.BurstRange(side)` | 该方这一团灵团炸开的半径，灌得越多越大 |
 | `world.HasShield(side)` | 该方带没带灵盾 |
 | `world.ShieldHard[side]` `world.ShieldAt[side]` | 灵盾现在多硬，0 到 1；灵气堆在哪边，零向量是平均护全身，长度 1 是全堆到那一侧 |
+| `world.ShieldTired[side]` | 灵盾堆在一侧撑了几秒，减去歇过的。越大越费灵力，收起来会慢慢回到 0 |
 | `world.ShieldSaved[side]` `world.ShieldSpent[side]` `world.ShieldFirst[side]` | 灵盾一共挡下多少伤害、花了多少灵力、第一次挡住的 `Tick`（没挡过是 -1） |
 | `world.HasField(side)` `world.FieldOnSelf(side)` | 该方带没带场，场放在自己身上还是准星那边 |
 | `world.FieldOpen(side)` | 该方的场现在是否生效。`Tick` 在按下和 `FieldStart` 之间时正在成形，可以先画预兆 |
@@ -39,7 +40,7 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | `world.Strain[side]` | 功法要的推力是上限的几倍。长时间超过 1.5，说明兵器太重，这套功法带不动 |
 | `world.Laws` | 场地尺寸、石柱、上限 |
 
-`Laws.Find(version)` 返回录像当时的规则：现行版本、`0.2-draft.13`、`0.2-draft.12`、`0.2-draft.11`、`0.2-draft.10` 和 `0.1c`，别的返回 `null`。重放旧录像时用它，不要用 `Laws.Draft02`。
+`Laws.Find(version)` 返回录像当时的规则：`0.2-draft.10` 到现行版本，还有 `0.1c`，别的返回 `null`。重放旧录像时用它，不要用 `Laws.Draft02`。
 
 `InputFrame`：`Aim` 瞄准方向，`Move` 移动（世界坐标，长度不超过 1），`Held` 和 `Alt` 主副键，`Focus` 把按键只发给某个兵器槽位。`Cast` 是施法键的按住状态，引擎自己判断按下的瞬间。灵团和场共用这个键，蓄势的灵团要一直按着才会灌。`Shield` 是灵盾的键，按住有效，只有 `shield.self.mind` 能读到。
 

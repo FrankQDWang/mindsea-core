@@ -84,7 +84,8 @@ namespace Mindsea
         public float ShieldHarden = .5f;                                // seconds to full hardness, or to move all the qi from one side to none
         public float ShieldEven = .25f, ShieldSide = .85f;               // share of a wound taken at full hardness, spread evenly or all on the side it comes from
         public float ShieldBite = float.PositiveInfinity;               // most points of life saved from one wound
-        public float ShieldEvenUpkeep = 20, ShieldSideUpkeep = 120;     // qi per second at full hardness, spread evenly or gathered on one side
+        public float ShieldEvenUpkeep = 20, ShieldSideUpkeep = 20;      // qi per second at full hardness, spread evenly or gathered on one side
+        public float ShieldTiring = 20;                                 // the gathered part costs this much more qi per second for every second it has been held; it takes as long to rest
         public float ShieldPrice = 60, ShieldSensePrice = 90;          // qi per point of life saved; the second when its script senses attacks by itself
         // Talisman: one free push each time its condition holds. Speeds are the largest change per push.
         public int TalismanUses = 3;
@@ -115,22 +116,23 @@ namespace Mindsea
         /// Drag makes 13 m/s² settle at 7.5 m/s, so a pilot stops when the player lets go.
         /// Qi refills in 15 s. The numbers were searched so that the different styles in Tests~/Loadouts can all win.
         /// </summary>
-        public static readonly Laws Draft02 = Draft("0.2-draft.14", 8, true);
+        public static readonly Laws Draft02 = Draft(15);
 
         /// <summary>The laws a recorded battle was fought under, or null when this engine no longer has them.</summary>
         public static Laws Find(string version)
         {
             if (version == Draft02.Version) return Draft02;
-            if (version == "0.2-draft.13" || version == "0.2-draft.12") return Draft(version, 8);     // 12 is 13 without shields and charged spells
-            if (version == "0.2-draft.11" || version == "0.2-draft.10") return Draft(version, 0);     // 10 is 11 without fields
+            for (int number = 10; number < 15; number++)
+                if (version == "0.2-draft." + number) return Draft(number);
             return version == V01c.Version ? V01c : null;
         }
 
-        static Laws Draft(string version, float steer, bool crafting = false)
+        // 11 added fields, 12 the limit on turning, 13 shields and spells that can be fed, 14 crafting, and in 15 a gathered shield tires.
+        static Laws Draft(int number)
         {
             return new Laws
             {
-                Version = version,
+                Version = "0.2-draft." + number,
                 Center = new V(0, 9, 0), Half = new V(18, 9, 18),
                 Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
                 MatchTicks = 180 * 60,
@@ -138,7 +140,8 @@ namespace Mindsea
                 PilotSpeed = 7.5f, PilotAcceleration = 13, PilotDrag = 13 / 7.5f,
                 Qi = 3000, QiRegen = 200, QiRate = 1000,
                 Force = 150, CarrierSpeed = 28, ScanRange = 4.2f, DamageThreshold = 10, DamageScale = .02f, OneTalismanPerWeapon = true,
-                Sense = 120, SteerMost = steer, Crafting = crafting ? Crafting.Draft() : null,
+                Sense = 120, SteerMost = number < 12 ? 0 : 8, Crafting = number < 14 ? null : Crafting.Draft(),
+                ShieldSideUpkeep = number < 15 ? 120 : 20, ShieldTiring = number < 15 ? 0 : 20,
                 Vein = new V(0, 2.5f, 0), VeinRadius = 4, VeinTicks = 90 * 60,
             };
         }
