@@ -60,6 +60,11 @@ namespace Mindsea
         public int TalismanUses = 3;
         public bool OneTalismanPerWeapon;   // two on the same weapon made every fight a six-second rush
         public float TalismanGap = 3, TalismanPilotPush = 8, TalismanCarrierPush = 11;
+        // Field: a ball of space that pushes everything inside it as its script says, both sides alike. It stays where it was raised.
+        public float FieldCost = 150, FieldGap = 8, FieldForm = .4f, FieldLife = 4, FieldRadius = 3.5f;
+        public float FieldNear = 1, FieldFar = 12, FieldBlind = 6;      // how far along the aim it may stand, and where it stands when the foe is out of sight
+        public float FieldPilotPush = 8, FieldForce = 40;               // most it does to a pilot in m/s2, and to anything else in N
+        public float FieldBudget = 400;                                 // what it can spend on pushing weapons and spells before it fades
         // Spirit vein: a ball of space. Being the only pilot inside it for VeinTicks steps in total wins. 0 means there is none.
         public V Vein;
         public float VeinRadius;
@@ -82,7 +87,7 @@ namespace Mindsea
         /// </summary>
         public static readonly Laws Draft02 = new Laws
         {
-            Version = "0.2-draft.10",
+            Version = "0.2-draft.11",
             Center = new V(0, 9, 0), Half = new V(18, 9, 18),
             Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
             MatchTicks = 180 * 60,

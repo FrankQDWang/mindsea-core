@@ -29,6 +29,8 @@ namespace Mindsea {
         };
         static readonly string[] Inputs="home vel pilot aim up zero foe drift visible held alt time r0 r1 incoming offset relative radius age stick qi vein".Split(' ');
         const int N=22, InputsV1=19;
+        // home vel aim up zero time r0 r1 qi vein
+        const int FieldInputs=1<<0|1<<1|1<<3|1<<4|1<<5|1<<11|1<<12|1<<13|1<<20|1<<21;
         struct Node { public Op Op; public int A,B,C; public float Literal; }
         readonly Node[] nodes=new Node[32];
         readonly V[] val=new V[N+32];
@@ -36,6 +38,9 @@ namespace Mindsea {
         int count, save0=-1, save1=-1, push=-1, when=-1;
         public bool SensesIncoming {get; private set;}
         public bool Sees {get; private set;}
+        int used;
+        /// <summary>The first input this script reads that a field has no answer for, or null.</summary>
+        public string NotForFields {get{for(int i=0;i<N;i++)if((used>>i&1)!=0&&(FieldInputs>>i&1)==0)return Inputs[i];return null;}}
         public int Cost { get { return 1+count+(Sees?8:0)+(SensesIncoming?6:0)+(save0>=0?1:0)+(save1>=0?1:0); } }
         public int Count {get{return count;}}
         public bool IsTalisman {get; private set;}
@@ -114,6 +119,7 @@ namespace Mindsea {
                 throw new FormatException(Array.IndexOf(Inputs,key)>=0?key+" 要在 mindsea/2 或 mindsea/3 里才能用"
                     :"找不到 "+key+"，名字要先在前面定义，数字要先用 num 起个名字");
             if(types[id]!=expected)throw new FormatException(place+"要"+Kind(expected)+"，"+key+" 是"+Kind(types[id]));
+            if(id<N)used|=1<<id;
             if(id>=14 && id<19)SensesIncoming=true;
             if(id>=6&&id<=8)Sees=true;
             return id;

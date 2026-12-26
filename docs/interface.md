@@ -14,6 +14,12 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | `world.WeaponSlots` | 兵器槽位数。兵器下标不会超过 `1 + 2 × WeaponSlots` |
 | `world.SpellIndex(side)` | 该方灵团的下标，没带法术为 -1。灵团未凝聚时 `world.B[下标]` 为 `null`，战斗中会出现和消失 |
 | `world.SpellReadyAt[side]` | 从哪一个 `Tick` 起可以再次施法 |
+| `world.HasField(side)` `world.FieldOnSelf(side)` | 该方带没带场，场放在自己身上还是准星那边 |
+| `world.FieldOpen(side)` | 该方的场现在是否生效。`Tick` 在按下和 `FieldStart` 之间时正在成形，可以先画预兆 |
+| `world.FieldAt[side]` `world.Laws.FieldRadius` | 场的球心和半径 |
+| `world.FieldStart[side]` `world.FieldEnd[side]` | 从哪个 `Tick` 起生效，到哪个 `Tick` 结束。总量用完会提前结束 |
+| `world.FieldLeft[side]` `world.Laws.FieldBudget` | 总量还剩多少，满值多少 |
+| `world.FieldReadyAt[side]` | 从哪一个 `Tick` 起可以再放一个场 |
 | `world.HP[side]` `world.Qi[side]` | 生命、灵力 |
 | `world.Winner` | 胜方 0 或 1，平手为 -1。`world.Finished` 之后就是最终结果。不要自己比血量，占满灵脉的一方血少也算赢 |
 | `world.VeinHeld[side]` | 该方累计独占灵脉的步数，满 `world.Laws.VeinTicks` 就赢。除以 60 是秒数 |
@@ -22,12 +28,12 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | `world.Laws.Vein` `world.Laws.VeinRadius` | 灵脉的球心和半径，用来画范围。`VeinTicks` 为 0 表示没有灵脉 |
 | `world.MoveCommand[side]` | 本步的移动指令，用来选动作 |
 | `world.Impacts[0..ImpactCount]` | 本步的接触，最多记 32 次，用来触发特效和受击动作。`Other` 为 -1 表示墙或石柱。灵团炸伤修士时 `Speed` 为 0，`Other` 是灵团下标 |
-| `world.Events[0..EventCount]` | 本步事件：`Cast` 凝聚、`Burst` 炸开、`Talisman` 符咒触发。含所属方 `Side`、物体 `Body`、符咒序号 `Index`（从 0 起）、位置 `Point`、方向 `Direction`、强度 `Strength`（m/s） |
+| `world.Events[0..EventCount]` | 本步事件：`Cast` 凝聚、`Burst` 炸开、`Talisman` 符咒触发、`Field` 放下一个场（这时还没生效，`Point` 是球心，`Strength` 是半径，`Body` 是施法者）。含所属方 `Side`、物体 `Body`、符咒序号 `Index`（从 0 起）、位置 `Point`、方向 `Direction`、强度 `Strength`（m/s） |
 | `world.Laws` | 场地尺寸、石柱、上限 |
 
-`InputFrame`：`Aim` 瞄准方向，`Move` 移动（世界坐标，长度不超过 1），`Held` 和 `Alt` 主副键，`Focus` 把按键只发给某个兵器槽位。`Cast` 是施法键的按住状态，引擎自己判断按下的瞬间。
+`InputFrame`：`Aim` 瞄准方向，`Move` 移动（世界坐标，长度不超过 1），`Held` 和 `Alt` 主副键，`Focus` 把按键只发给某个兵器槽位。`Cast` 是施法键的按住状态，引擎自己判断按下的瞬间。灵团和场共用这个键。
 
-`AgentPilot.Read(world, side, hold)` 返回 Agent 的 `InputFrame`：瞄准对手、按住主键、灵力充足时施法。`hold` 是按住主键的时间比例，默认 1，调低就是更容易的对手。
+`AgentPilot.Read(world, side, hold, reaction)` 返回 Agent 的 `InputFrame`：瞄准对手、按住主键、灵力充足时施法。带的是场时，身边的场等有兵器冲过来才放，准星那边的场在对手 12 m 以内时放。`hold` 是按住主键的时间比例，默认 1，调低就是更容易的对手。`reaction` 是 `new AgentPilot.Reaction { Delay = .25f }`，每方一个，让施法键晚这么多秒按下，像真人一样；不传就是立刻按。
 
 `world.Ask(body, frame)` 返回 `B[body]` 的功法在下一步会对这份输入给出的推力，只读，不影响战斗，也不改功法的记忆。分别用按住和不按副键的 `frame` 各问一次，结果相同，就说明副键此刻不起作用。没有功法、物体不在或已失去控制时返回零。下一步里灵团的凝聚和炸开不计入。功法每两步执行一次，在不执行的那一步问，得到的是“现在执行会怎样”。
 
@@ -46,6 +52,7 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 可选的还有：
 
 - `spell.mind`：灵团怎么飞，写法和兵器相同。
+- `field.self.mind` 或 `field.aim.mind`：放一个场。这两个文件和 `spell.mind` 只能带一个。能读的输入较少，见[法则](laws-0.2-draft.md#场)。
 - `talisman1.<目标>.mind`、`talisman2.<目标>.mind`：目标是 `self`、`spell` 或兵器槽位数字。用 `mindsea/3` 编写，最后两行是 `when 布尔名` 和 `push 向量名`。两张符不能贴同一件兵器，否则 `Loadout.Problems` 会报错。
 
 兵器槽位必须从 1 开始连续编号。

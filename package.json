@@ -1,6 +1,6 @@
 {
   "name": "com.mindsea.core",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "displayName": "MindSea Core",
   "description": "MindSea world laws, technique interpreter and deterministic simulation. No UnityEngine dependency.",
   "unity": "6000.7"

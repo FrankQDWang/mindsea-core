@@ -95,6 +95,117 @@ static class ArenaTests
         Test(w.B[4] == null, "a spell needs enough qi");
     }
 
+    static Arena Fielded(string one, bool self = true, string two = null)
+    {
+        var sword = new[] { new Weapon(Material.LightSword, Still) };
+        var w = new Arena(L, new Loadout("a", sword, field: one, fieldOnSelf: self), new Loadout("b", sword, field: two, fieldOnSelf: self));
+        w.B[0].P = new V(0, 5, -4);
+        w.B[1].P = new V(0, 5, 4);
+        w.B[2].P = new V(12, 5, -4);
+        w.B[3].P = new V(-12, 5, 4);
+        return w;
+    }
+
+    static void Fields()
+    {
+        const string Slow = "mindsea/2\np num -20\nf scale vel p\npush f", Up = "mindsea/2\np num 500\nf scale up p\npush f";
+        int form = (int)(L.FieldForm * 60 + .5f), life = (int)(L.FieldLife * 60 + .5f);
+        var cast = new InputFrame { Aim = V.UnitZ, Cast = true };
+
+        var w = Fielded(Up);
+        w.Step(cast, cast);
+        Test(w.HasField(0) && !w.HasField(1) && Happened(w, EventKind.Field), "only a field that was brought goes up");
+        Test(w.FieldAt[0] == new V(0, 5, -4) && Math.Abs(L.Qi - L.FieldCost + L.QiRegen * Arena.Dt - w.Qi[0]) < .01f, "a field stands where its caster was and costs qi");
+        Run(w, form - 1, cast);
+        Test(w.B[0].Velocity == V.Zero && w.FieldOpen(0), "a field needs time to form");
+        w.Step(cast, default);
+        Test(Math.Abs(w.B[0].Velocity.Y - L.FieldPilotPush * Arena.Dt) < 1e-4f && w.B[1].Velocity == V.Zero, "a field pushes a pilot inside up to the limit, its caster too, and nobody outside");
+        Run(w, life, cast);
+        Test(!w.FieldOpen(0) && w.FieldLeft[0] == L.FieldBudget, "a field ends in time, and pushing pilots costs it nothing");
+        w.Step(default, default);
+        w.Step(cast, default);
+        Test(w.FieldEnd[0] < w.Tick, "a second field has to wait");
+        while (w.Tick < w.FieldReadyAt[0]) w.Step(default, default);
+        w.Step(cast, default);
+        Test(w.FieldEnd[0] > w.Tick, "a second field can be raised after the gap");
+
+        w = Fielded(Up, false);
+        w.Step(cast, default);
+        Test((w.FieldAt[0] - w.B[1].P).Length() < .01f, "a field along the aim stands at the opponent's distance");
+        w = Fielded(Up, false);
+        w.B[1].P = new V(0, 5, 17);
+        w.Step(cast, default);
+        Test(Math.Abs(w.FieldAt[0].Z - w.B[0].P.Z - L.FieldBlind) < .01f, "a field along the aim stands closer when the opponent is out of sight");
+        w = Fielded(Up);
+        w.Qi[0] = L.FieldCost - 1;
+        w.Step(cast, default);
+        Test(w.FieldEnd[0] == 0, "a field needs enough qi");
+
+        w = Fielded(Slow);
+        w.Step(cast, default);
+        Run(w, form, default);
+        w.B[3].P = w.B[0].P + V.UnitX * 2;
+        w.B[3].Velocity = V.UnitZ * 20;
+        w.Step(default, default);
+        float price = 2 * L.FieldForce * Arena.Dt;
+        Test(Math.Abs(w.B[3].Velocity.Z - 20 + L.FieldForce * Arena.Dt) < .001f && Math.Abs(L.FieldBudget - price - w.FieldLeft[0]) < .01f, "a field brakes a sword and pays for it");
+        w.FieldLeft[0] = price / 2;
+        w.B[3].P = w.B[0].P + V.UnitX * 2;
+        w.B[3].Velocity = V.UnitZ * 20;
+        w.Step(default, default);
+        Test(Math.Abs(w.B[3].Velocity.Z - 20 + L.FieldForce * Arena.Dt / 2) < .001f && !w.FieldOpen(0), "a field spends its last bit and fades");
+
+        // Two swords in mirror places are pushed alike, also when there is too little left for both.
+        w = Fielded(Up);
+        w.Step(cast, default);
+        Run(w, form, default);
+        w.FieldLeft[0] = .5f;
+        w.B[2].P = w.B[0].P + V.UnitX * 2;
+        w.B[3].P = w.B[0].P - V.UnitX * 2;
+        w.B[2].Velocity = w.B[3].Velocity = V.Zero;
+        w.Step(default, default);
+        Test(w.B[2].Velocity.Y > 0 && w.B[2].Velocity == w.B[3].Velocity, "a fading field favours no side");
+
+        // r0 counts the steps each body has spent inside.
+        w = Fielded("mindsea/2\nn add r0 up\nsave0 n\nk len n\none num 1.5\nfirst lt k one\nout select first up zero\npush out");
+        w.Step(cast, default);
+        Run(w, form, default);
+        float once = Arena.Dt;
+        Test(Math.Abs(w.B[0].Velocity.Y - once) < 1e-4f, "a field script starts afresh");
+        w.B[3].P = w.B[0].P + V.UnitX * 2;
+        w.B[3].Velocity = V.Zero;
+        w.Step(default, default);
+        Test(Math.Abs(w.B[3].Velocity.Y - once) < 1e-4f && w.B[0].Velocity.Y < once, "a field remembers each body apart");
+
+        var sword = new[] { new Weapon(Material.LightSword, Still) };
+        Test(new Loadout("x", sword, null, Still, null, Up).Problems(L).Count == 1, "a spell and a field cannot be brought together");
+        var bad = new Loadout("x", sword, field: "mindsea/2\npush foe", fieldOnSelf: false).Problems(L);
+        Test(bad.Count == 1 && bad[0].StartsWith("field.aim.mind") && bad[0].Contains("foe"), "a field script is told which inputs it lacks");
+        var files = new Dictionary<string, string> { { "1.light.mind", Still }, { "field.aim.mind", Up } };
+        var read = Loadout.FromFiles("x", files);
+        Test(read.Field == Up && !read.FieldOnSelf && new Arena(L, read, read).SenseUsed(0) == Mind.Compile(Still).Cost + Mind.Compile(Up).Cost, "a field is read from its file and takes sense");
+
+        // The same mirrored battle with fields on both sides stays mirrored.
+        w = Fielded(Slow, true, Slow);
+        bool even = true;
+        for (int i = 0; i < 300; i++)
+        {
+            w.Step(new InputFrame { Aim = V.UnitZ, Cast = true, Move = V.UnitX }, new InputFrame { Aim = -V.UnitZ, Cast = true, Move = -V.UnitX });
+            even &= w.B[0].P.X == -w.B[1].P.X && w.FieldLeft[0] == w.FieldLeft[1];
+        }
+        Test(even, "fields on both sides leave a mirrored fight mirrored");
+
+        w = Fielded(Slow);
+        var late = new AgentPilot.Reaction();
+        Test(!AgentPilot.Read(w, 0).Cast, "an agent keeps its shield field until something comes");
+        w.B[3].P = w.B[0].P + V.UnitZ * 6;
+        w.B[3].Velocity = -V.UnitZ * 15;
+        int seen = w.Tick, waited = 0;
+        Test(AgentPilot.Read(w, 0).Cast, "an agent raises it against a sword");
+        while (waited < 60 && !late.Press(true, seen + waited)) waited++;
+        Test(waited == 15 && !late.Press(false, seen + 16) && !late.Press(true, seen + 17), "an agent can be made to react as late as a person");
+    }
+
     static void Talismans()
     {
         const string always = "mindsea/3\none num 1\ntwo num 2\nyes lt one two\npower num 100\nout scale up power\nwhen yes\npush out";
@@ -366,6 +477,7 @@ static class ArenaTests
         Vein();
         Spells();
         Talismans();
+        Fields();
         bool rejected = false;
         try { Mind.Compile("mindsea/1\npush stick"); } catch (FormatException) { rejected = true; }
         Test(rejected, "mindsea/1 does not know the stick");

@@ -32,7 +32,7 @@ namespace Mindsea
         public float Speed, Damage;
     }
 
-    public enum EventKind { Cast, Burst, Talisman }
+    public enum EventKind { Cast, Burst, Talisman, Field }
 
     /// <summary>
     /// Something that happened this step, for presentation. Index is the talisman's position, else 0.
@@ -101,6 +101,18 @@ namespace Mindsea
         readonly int[] spellEnds = new int[2];
         readonly bool[] castHeld = new bool[2];
 
+        // One copy of the script for every body, so that r0 and r1 belong to the body being pushed.
+        readonly Mind[][] fields = new Mind[2][];
+        readonly bool[] fieldOnSelf = new bool[2];
+        readonly V[] fieldAim = new V[2];
+        readonly V[,] fieldPush;
+        /// <summary>The middle of the last field each side raised, the ticks it holds from and until, and what is left of its budget.</summary>
+        public readonly V[] FieldAt = new V[2];
+        public readonly int[] FieldStart = new int[2], FieldEnd = new int[2];
+        public readonly float[] FieldLeft = new float[2];
+        /// <summary>First tick at which each side may raise a field.</summary>
+        public readonly int[] FieldReadyAt = new int[2];
+
         public Arena(Laws laws, Loadout first, Loadout second)
         {
             Laws = laws;
@@ -112,6 +124,7 @@ namespace Mindsea
             minds = new Mind[size];
             request = new V[size];
             impulse = new V[size];
+            fieldPush = new V[2, size];
             charms = new Charm[first.Talismans.Length + second.Talismans.Length];
             Equip(0, first);
             Equip(1, second);
@@ -152,6 +165,12 @@ namespace Mindsea
                 minds[spells + side] = Mind.Compile(loadout.Spell);
                 spellBody[side] = new Body(V.Zero, Laws.SpellMass, Laws.SpellRadius);
             }
+            if (loadout.Field != null)
+            {
+                fields[side] = new Mind[B.Length];
+                for (int i = 0; i < B.Length; i++) fields[side][i] = Mind.Compile(loadout.Field);
+                fieldOnSelf[side] = loadout.FieldOnSelf;
+            }
             for (int i = 0; i < loadout.Talismans.Length; i++)
             {
                 Talisman t = loadout.Talismans[i];
@@ -167,11 +186,17 @@ namespace Mindsea
         /// <summary>Where this side's spell appears in B, or -1 if it brought none.</summary>
         public int SpellIndex(int side) { return spellBody[side] == null ? -1 : spells + side; }
 
+        /// <summary>Whether this side brought a field, and whether it is pushing now. A field that is still forming is not open.</summary>
+        public bool HasField(int side) { return fields[side] != null; }
+        public bool FieldOnSelf(int side) { return fieldOnSelf[side]; }
+        public bool FieldOpen(int side) { return Tick >= FieldStart[side] && Tick < FieldEnd[side]; }
+
         public int SenseUsed(int side)
         {
             int cost = 0;
             for (int k = side; k < minds.Length; k += 2) if (minds[k] != null) cost += minds[k].Cost;
             foreach (Charm c in charms) if (c != null && c.Side == side) cost += c.Mind.Cost;
+            if (fields[side] != null) cost += fields[side][0].Cost;
             return cost;
         }
 
@@ -208,6 +233,7 @@ namespace Mindsea
             if (Tick % 2 == 0) UseCharms(a, b);
             Act(0, a);
             Act(1, b);
+            PushFields();
             Sweep();
             int holder = VeinHolder;
             if (holder >= 0) VeinHeld[holder]++;
@@ -304,6 +330,7 @@ namespace Mindsea
             int k = spells + side;
             bool pressed = frame.Cast && !castHeld[side];
             castHeld[side] = frame.Cast;
+            if (pressed && fields[side] != null) RaiseField(side, Direction(frame.Aim));
             Body ball = spellBody[side];
             if (ball == null) return;
             if (B[k] != null)
@@ -323,6 +350,65 @@ namespace Mindsea
             SpellReadyAt[side] = Tick + (int)(Laws.SpellGap / Dt + .5f);
             spellEnds[side] = Tick + (int)(Laws.SpellLife / Dt + .5f);
             Tell(EventKind.Cast, side, k, 0, ball.P, aim, 0);
+        }
+
+        void RaiseField(int side, V aim)
+        {
+            if (aim == V.Zero || Tick < FieldReadyAt[side] || Qi[side] < Laws.FieldCost) return;
+            V me = B[side].P, foe = B[1 - side].P - me;
+            float far = foe.LengthSquared() > Laws.SightRange * Laws.SightRange ? Laws.FieldBlind
+                : Math.Max(Laws.FieldNear, Math.Min(Laws.FieldFar, V.Dot(foe, aim)));
+            FieldAt[side] = V.Clamp(fieldOnSelf[side] ? me : me + aim * far, Laws.Center - Laws.Half, Laws.Center + Laws.Half);
+            fieldAim[side] = aim;
+            Qi[side] -= Laws.FieldCost;
+            FieldStart[side] = Tick + (int)(Laws.FieldForm / Dt + .5f);
+            FieldEnd[side] = FieldStart[side] + (int)(Laws.FieldLife / Dt + .5f);
+            FieldReadyAt[side] = Tick + (int)(Laws.FieldGap / Dt + .5f);
+            FieldLeft[side] = Laws.FieldBudget;
+            foreach (Mind mind in fields[side]) mind.Reset();
+            Tell(EventKind.Field, side, side, 0, FieldAt[side], aim, Laws.FieldRadius);
+        }
+
+        /// <summary>
+        /// Asks each open field about every body inside it, then pushes. Everything is read before anything is pushed,
+        /// and a field that cannot pay for all its pushes weakens them alike, so no side gains by its place in B.
+        /// </summary>
+        void PushFields()
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                if (!FieldOpen(side)) continue;
+                float price = 0;
+                for (int i = 0; i < B.Length; i++)
+                {
+                    fieldPush[side, i] = V.Zero;
+                    Body b = B[i];
+                    if (b == null) continue;
+                    V home = FieldAt[side] - b.P;
+                    if (home.LengthSquared() > Laws.FieldRadius * Laws.FieldRadius) continue;
+                    V answer = fields[side][i].Step(new View
+                    {
+                        Home = home, Vel = b.Velocity, Aim = fieldAim[side], Vein = Laws.Vein - b.P,
+                        Time = (Tick - FieldStart[side]) * Dt, Qi = FieldLeft[side] / Laws.FieldBudget,
+                    });
+                    fieldPush[side, i] = Cap(answer, i < 2 ? Laws.FieldPilotPush : Laws.FieldForce) * Dt;
+                    if (i >= 2) price += 2 * fieldPush[side, i].Length() + Work(b, fieldPush[side, i]);
+                }
+                if (price < FieldLeft[side]) { FieldLeft[side] -= price; continue; }
+                // Work grows faster than the push, so this share is always covered by what is left.
+                float share = price > 0 ? FieldLeft[side] / price : 1;
+                for (int i = 2; i < B.Length; i++) fieldPush[side, i] *= share;
+                FieldLeft[side] = 0;
+            }
+            for (int side = 0; side < 2; side++)
+            {
+                if (!FieldOpen(side)) continue;
+                for (int i = 0; i < B.Length; i++)
+                    if (B[i] != null && fieldPush[side, i] != V.Zero)
+                        B[i].Velocity = i < 2 ? Cap(B[i].Velocity + fieldPush[side, i], Laws.PilotSpeed)
+                            : Cap(B[i].Velocity + fieldPush[side, i] / B[i].Mass, Laws.CarrierSpeed);
+                if (FieldLeft[side] <= 0) FieldEnd[side] = Tick + 1;
+            }
         }
 
         /// <summary>Pushes everything in range outwards, the caster's own things included.</summary>

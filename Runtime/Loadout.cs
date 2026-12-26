@@ -28,27 +28,33 @@ namespace Mindsea
     {
         public readonly string Name;
         public readonly Weapon[] Weapons;
-        public readonly string Body, Spell;
+        public readonly string Body, Spell, Field;
+        /// <summary>Whether the field stands where its caster was, or further along the aim.</summary>
+        public readonly bool FieldOnSelf;
         public readonly Talisman[] Talismans;
 
-        public Loadout(string name, Weapon[] weapons, string body = null, string spell = null, Talisman[] talismans = null)
+        public Loadout(string name, Weapon[] weapons, string body = null, string spell = null, Talisman[] talismans = null, string field = null, bool fieldOnSelf = true)
         {
             Name = name;
             Weapons = weapons;
             Body = string.IsNullOrWhiteSpace(body) ? null : body;
             Spell = string.IsNullOrWhiteSpace(spell) ? null : spell;
             Talismans = talismans ?? new Talisman[0];
+            Field = string.IsNullOrWhiteSpace(field) ? null : field;
+            FieldOnSelf = fieldOnSelf;
         }
 
         /// <summary>
         /// Builds a loadout from files named "1.light.mind", "2.heavy.mind" and "body.mind".
         /// The number is the weapon slot and the middle part is the material.
         /// Also "spell.mind", and "talisman1.self.mind" where the middle part is self, spell or a weapon slot.
+        /// "field.self.mind" or "field.aim.mind" takes the place of a spell.
         /// </summary>
         public static Loadout FromFiles(string name, IEnumerable<KeyValuePair<string, string>> files)
         {
             var slots = new SortedDictionary<int, Weapon>();
-            string body = null, spell = null;
+            string body = null, spell = null, field = null;
+            bool onSelf = true;
             var talismans = new SortedDictionary<int, Talisman>();
             foreach (var file in files)
             {
@@ -56,6 +62,13 @@ namespace Mindsea
                 if (parts[parts.Length - 1] != "mind") continue;
                 if (file.Key == "body.mind") { body = file.Value; continue; }
                 if (file.Key == "spell.mind") { spell = file.Value; continue; }
+                if (file.Key == "field.self.mind" || file.Key == "field.aim.mind")
+                {
+                    if (field != null) throw new FormatException(file.Key + "：一套只能带一个场，field.self.mind 和 field.aim.mind 留一个");
+                    field = file.Value;
+                    onSelf = file.Key == "field.self.mind";
+                    continue;
+                }
                 int slot;
                 if (parts.Length == 3 && (parts[0] == "talisman1" || parts[0] == "talisman2"))
                 {
@@ -81,7 +94,7 @@ namespace Mindsea
             slots.Values.CopyTo(weapons, 0);
             var bound = new Talisman[talismans.Count];
             talismans.Values.CopyTo(bound, 0);
-            return new Loadout(name, weapons, body, spell, bound);
+            return new Loadout(name, weapons, body, spell, bound, field, onSelf);
         }
 
         /// <summary>
@@ -92,7 +105,7 @@ namespace Mindsea
         {
             var problems = new List<string>();
             int total = 0;
-            void Check(string file, string script, bool talisman)
+            void Check(string file, string script, bool talisman, bool isField = false)
             {
                 if (script == null) return;
                 try
@@ -100,6 +113,7 @@ namespace Mindsea
                     Mind mind = Mind.Compile(script);
                     if (talisman && !mind.IsTalisman) problems.Add(file + "：符咒第一行要写 mindsea/3");
                     if (!talisman && mind.IsTalisman) problems.Add(file + "：mindsea/3 只能用在符咒里，这里写 mindsea/2");
+                    if (isField && mind.NotForFields != null) problems.Add(file + "：场里没有 " + mind.NotForFields + "，能用的有 home vel aim up zero time r0 r1 qi vein");
                     total += mind.Cost;
                     if (costs != null) costs.Add(new KeyValuePair<string, int>(file, mind.Cost));
                 }
@@ -108,6 +122,8 @@ namespace Mindsea
             for (int i = 0; i < Weapons.Length; i++) Check(i + 1 + "." + Weapons[i].Material.Id + ".mind", Weapons[i].Technique, false);
             Check("body.mind", Body, false);
             Check("spell.mind", Spell, false);
+            Check(FieldOnSelf ? "field.self.mind" : "field.aim.mind", Field, false, true);
+            if (Field != null && Spell != null) problems.Add("spell.mind 和 " + (FieldOnSelf ? "field.self.mind" : "field.aim.mind") + "：灵团和场共用施法键，只能带一样");
             for (int i = 0; i < Talismans.Length; i++)
             {
                 int target = Talismans[i].Target;
