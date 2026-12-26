@@ -1,0 +1,6 @@
+mindsea/3
+a num 0
+b num 1
+on lt a b
+when on
+push zero

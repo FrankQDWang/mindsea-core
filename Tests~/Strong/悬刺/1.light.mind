@@ -1,0 +1,41 @@
+mindsea/2
+# 停在对手身外七米攒灵力，攒够了全力刺穿过去，到另一头再停
+# 左键：准许出剑；松开：这一剑刺完就停在圈上
+dist len foe
+dir unit foe
+six num 7
+gap minus dist six
+ease num 2.5
+climb mul gap ease
+pull scale dir climb
+# 灵力够、离圈一米半以内，才窜
+low num 0.17
+rich lt low qi
+sq mul gap gap
+near lt sq ease
+# 他没在远离剑，才窜：迎面撞上更重，也更省
+coming dot drift dir
+facing lt coming low
+calm both near facing
+ready both calm rich
+armed both ready held
+# 没碰到、也没越过，就一直窜：上次和这次的 foe 点积还大
+last dot r0 foe
+one num 1
+still lt one last
+go either armed still
+flag select go foe zero
+save0 flag
+# 窜：往前全力，横着滑的那份狠狠扳回来
+rel sub vel drift
+error sub pull rel
+gain num 6
+steer num 30
+hover scale error gain
+side cross dir rel
+fix cross dir side
+thrust scale dir ease
+blend add thrust fix
+lunge scale blend steer
+force select go lunge hover
+push force

@@ -1,0 +1,16 @@
+mindsea/3
+# 只有来剑又快又近身时，才自动向侧面闪开；慢悠悠跟着的剑不理它
+# 自动：快剑近身时向侧面闪开
+line unit relative
+depth dot offset line
+nearest scale line depth
+away sub nearest offset
+side unit away
+power num 8
+leap scale side power
+speed len relative
+brisk num 14
+quick lt brisk speed
+real both incoming quick
+when real
+push leap

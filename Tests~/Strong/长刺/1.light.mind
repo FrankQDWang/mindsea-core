@@ -1,0 +1,40 @@
+mindsea/2
+# 刺穿过去，靠余势滑到对手身外，就地掉头，等他迎着剑走时再刺回来
+# 左键：按住就一剑接一剑；松开：刺完这一剑，停在对手身外
+aimed unit foe
+dist len foe
+# 蓄势点：对手身外十二米半，剑在哪一侧就守哪一侧
+gain num 12.5
+touch num 1.01
+short minus gain dist
+ease num -1.6
+pace mul short ease
+drawn scale aimed pace
+# 离蓄势点一米以内、灵力够、对手没在背着剑跑，才出下一剑
+set lt short touch
+low num 0.2
+rich lt low qi
+flee dot drift aimed
+coming lt flee low
+start both set rich
+ripe both start coming
+armed both ripe held
+mark len r0
+still lt touch mark
+go either armed still
+flag select go foe zero
+save0 flag
+speed num 40
+dart scale aimed speed
+pick select go dart drawn
+want add pick drift
+error sub want vel
+# 出击时：往前的力只留三分之一，横着偏的全力纠正
+along dot error aimed
+less num 0.67
+part mul along less
+ahead scale aimed part
+steady sub error ahead
+use select go steady error
+force scale use gain
+push force
