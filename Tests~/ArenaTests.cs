@@ -438,6 +438,34 @@ static class ArenaTests
             Test(Change(m, Back, 15, L).Z < -1.5f * most, "a rushing " + m.Id + " can still brake");
         }
         Test(Change(Material.LightSword, Side, 15, L).Y > 4 * most, "a light sword turns at any speed");
+        const string Go = "mindsea/2\np num 1000\nf scale aim p\npush f";
+        float start = L.HeavyPull * Arena.Dt;
+        foreach (Material m in new[] { Material.HeavySword, Material.Stone })
+            Test(Math.Abs(Change(m, Go, 0, L).Z - start) < 1e-3f && Math.Abs(Change(m, Go, 10, L).Z - start) < 1e-3f, "a " + m.Id + " gathers speed slowly");
+        Test(Math.Abs(Change(Material.LightSword, Go, 0, L).Z - L.Force * Arena.Dt) < 1e-3f, "a light sword is as quick as ever");
+        Laws before = Laws.Find("0.2-draft.15");
+        Test(Change(Material.HeavySword, Go, 0, before).Z > 3 * start && Math.Abs(Change(Material.HeavySword, Side, 15, before).Y - 8 * Arena.Dt) < 1e-3f, "heavy weapons needed no run-up before draft.16");
+
+        // What a weapon does to a pilot at 15 m/s, against the same laws without the reward for being heavy.
+        float Deeper(Material material, string blueprint)
+        {
+            float Wound(bool old)
+            {
+                Laws laws = old ? Laws.Find("0.2-draft.15") : L;
+                var w = new Arena(laws, new Loadout("a", new[] { new Weapon(Material.LightSword, Still) }), new Loadout("b", new[] { new Weapon(material, Still, blueprint) }));
+                w.B[0].P = new V(0, 5, 0);
+                w.B[1].P = new V(0, 5, 12);
+                w.B[2].P = new V(8, 5, 0);
+                w.B[3].P = new V(0, 5, 1.5f);
+                w.B[3].Velocity = -V.UnitZ * 15;
+                for (int i = 0; i < 20; i++) w.Step(default, default);
+                return laws.Life - w.HP[0];
+            }
+            return Wound(false) / Wound(true);
+        }
+        float two = Deeper(Material.LightSword, "料 精铁 2");
+        Test(Math.Abs(Deeper(Material.HeavySword, null) - L.HeavyHit) < .01f && Math.Abs(Deeper(Material.LightSword, "料 精铁 3.5") - L.HeavyHit) < .01f, "a heavy sword wounds deeper");
+        Test(Deeper(Material.Stone, null) == 1 && two > 1.1f && two < 1.2f && Deeper(Material.LightSword, null) == 1, "a stone and a light sword wound as before");
         Laws old = Laws.Find("0.2-draft.11");
         Test(old.SteerMost == 0 && Change(Material.HeavySword, Side, 15, old).Y > 1.5f * most && Laws.Find(L.Version) == L && Laws.Find("0.1b") == null, "a recorded battle finds the laws it was fought under");
     }

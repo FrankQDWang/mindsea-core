@@ -100,6 +100,8 @@ namespace Mindsea
 
         readonly Mind[] minds;
         readonly float[] steer;         // most a technique can turn this weapon at speed, or 0 when it is free
+        readonly float[] pull;          // most a technique can change its velocity in any direction, or 0 when it is free
+        readonly float[] bite;          // how much deeper a weapon wounds because it is heavy and compact
         readonly float[] strength;      // a technique pushes a weapon of another mass this much harder than it was written to
         readonly V[] request, impulse;
 
@@ -153,6 +155,8 @@ namespace Mindsea
             minds = new Mind[size];
             strength = new float[size];
             steer = new float[size];
+            pull = new float[size];
+            bite = new float[size];
             request = new V[size];
             impulse = new V[size];
             fieldPush = new V[2, size];
@@ -193,7 +197,13 @@ namespace Mindsea
                 strength[k] = made.Mass / w.Material.Mass;
                 float ease = Math.Max(1, Laws.HeavyMass / made.Mass);
                 if (ease == 1 || Laws.Crafting != null) steer[k] = Laws.SteerMost * ease * ease * ease;
-                if (steer[k] * made.Mass >= Laws.Force) steer[k] = 0;   // it cannot be pushed that hard anyway
+                pull[k] = Laws.HeavyPull * ease * ease * ease;
+                float bulk = made.Radius * made.Radius / (Material.LightSword.Radius * Material.LightSword.Radius * made.Mass);
+                bite[k] = 1 + (Laws.HeavyHit - 1) / (ease * ease * ease) * Math.Max(0, Math.Min(1, (1.5f - bulk) * 2));
+                // Nothing of this touches a flying sword of 1 kg or less. A limit above what it can be pushed at all is none.
+                if (made.Mass <= 1) { steer[k] = pull[k] = 0; bite[k] = 1; }
+                if (steer[k] * made.Mass >= Laws.Force) steer[k] = 0;
+                if (pull[k] * made.Mass >= Laws.Force) pull[k] = 0;
                 if (w.Technique != null) minds[k] = Mind.Compile(w.Technique);
             }
             if (loadout.Spell != null)
@@ -682,6 +692,7 @@ namespace Mindsea
         V Steer(int k, V j)
         {
             Body b = B[k];
+            if (b != null && pull[k] > 0) j = Cap(j, pull[k] * b.Mass * Dt);
             if (b == null || (k < spells ? steer[k] <= 0 : SpellCharge[k & 1] <= 0)) return j;
             float most = k < spells ? steer[k] : Laws.ChargeSteer / SpellCharge[k & 1];
             float speed = b.Velocity.Length();
@@ -924,7 +935,7 @@ namespace Mindsea
             var turned = default(Impact);
             if (x < 2 && y >= 2)
             {
-                whole = Math.Max(0, .5f * mu * closing * closing - Laws.DamageThreshold) * Laws.DamageScale * q.Material.Edge;
+                whole = Math.Max(0, .5f * mu * closing * closing - Laws.DamageThreshold) * Laws.DamageScale * q.Material.Edge * bite[y];
                 through = Shielded(x, y & 1, normal, whole);
                 damage = (x & 1) == (y & 1) ? through : Turn(x, q.Material, whole, through, ref turned);
                 Hurt(x, y & 1, damage);

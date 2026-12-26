@@ -63,6 +63,11 @@ namespace Mindsea
         // its velocity sideways by SteerMost m/s2 at most. Speeding up and braking stay free. 0 means no limit.
         // For lighter weapons the limit rises with the cube of the mass ratio. At 1 kg it is out of reach.
         public float SteerMost, HeavyMass = 3, SteerFrom = 4;
+        // Such a weapon also gathers speed slowly: its technique can change its velocity by HeavyPull m/s2 at most, in any direction.
+        // The limit rises for lighter weapons in the same way. 0 means no limit.
+        public float HeavyPull;
+        // In return it wounds HeavyHit times as deep. Lighter ones get less of that, and so do bulky ones: a stone spreads its force and gets nothing.
+        public float HeavyHit = 1;
         public float DamageThreshold = 24, DamageScale = .12f;
         // How weapons are made, or null when only the three common ones exist, and what one point of a wound turns into.
         public Crafting Crafting;
@@ -116,18 +121,18 @@ namespace Mindsea
         /// Drag makes 13 m/s² settle at 7.5 m/s, so a pilot stops when the player lets go.
         /// Qi refills in 15 s. The numbers were searched so that the different styles in Tests~/Loadouts can all win.
         /// </summary>
-        public static readonly Laws Draft02 = Draft(15);
+        public static readonly Laws Draft02 = Draft(16);
 
         /// <summary>The laws a recorded battle was fought under, or null when this engine no longer has them.</summary>
         public static Laws Find(string version)
         {
             if (version == Draft02.Version) return Draft02;
-            for (int number = 10; number < 15; number++)
+            for (int number = 10; number < 16; number++)
                 if (version == "0.2-draft." + number) return Draft(number);
             return version == V01c.Version ? V01c : null;
         }
 
-        // 11 added fields, 12 the limit on turning, 13 shields and spells that can be fed, 14 crafting, and in 15 a gathered shield tires.
+        // 11 added fields, 12 the limit on turning, 13 shields and spells that can be fed, 14 crafting, in 15 a gathered shield tires, and in 16 heavy weapons need a run-up.
         static Laws Draft(int number)
         {
             return new Laws
@@ -140,7 +145,7 @@ namespace Mindsea
                 PilotSpeed = 7.5f, PilotAcceleration = 13, PilotDrag = 13 / 7.5f,
                 Qi = 3000, QiRegen = 200, QiRate = 1000,
                 Force = 150, CarrierSpeed = 28, ScanRange = 4.2f, DamageThreshold = 10, DamageScale = .02f, OneTalismanPerWeapon = true,
-                Sense = 120, SteerMost = number < 12 ? 0 : 8, Crafting = number < 14 ? null : Crafting.Draft(),
+                Sense = 120, SteerMost = number < 12 ? 0 : number < 16 ? 8 : 5, HeavyPull = number < 16 ? 0 : 12, HeavyHit = number < 16 ? 1 : 1.5f, Crafting = number < 14 ? null : Crafting.Draft(),
                 ShieldSideUpkeep = number < 15 ? 120 : 20, ShieldTiring = number < 15 ? 0 : 20,
                 Vein = new V(0, 2.5f, 0), VeinRadius = 4, VeinTicks = 90 * 60,
             };
