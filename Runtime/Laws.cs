@@ -51,6 +51,9 @@ namespace Mindsea
         public float Force = 100, CarrierSpeed = 40;
         public float LinkRange = 24, SightRange = 20, ScanRange = 6;
         public float WallBounce = 1.6f, HitBounce = 1.55f;
+        // A weapon of HeavyMass or more is hard to steer once it is faster than SteerFrom: its technique can then change
+        // its velocity sideways by SteerMost m/s2 at most. Speeding up and braking stay free. 0 means no limit.
+        public float SteerMost, HeavyMass = 3, SteerFrom = 4;
         public float DamageThreshold = 24, DamageScale = .12f;
 
         // Spell: a ball of condensed qi that bursts. The burst fades to nothing at BurstRange.
@@ -85,19 +88,32 @@ namespace Mindsea
         /// Drag makes 13 m/s² settle at 7.5 m/s, so a pilot stops when the player lets go.
         /// Qi refills in 15 s. The numbers were searched so that the different styles in Tests~/Loadouts can all win.
         /// </summary>
-        public static readonly Laws Draft02 = new Laws
+        public static readonly Laws Draft02 = Draft("0.2-draft.12", 8);
+
+        /// <summary>The laws a recorded battle was fought under, or null when this engine no longer has them.</summary>
+        public static Laws Find(string version)
         {
-            Version = "0.2-draft.11",
-            Center = new V(0, 9, 0), Half = new V(18, 9, 18),
-            Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
-            MatchTicks = 180 * 60,
-            PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1,
-            PilotSpeed = 7.5f, PilotAcceleration = 13, PilotDrag = 13 / 7.5f,
-            Qi = 3000, QiRegen = 200, QiRate = 1000,
-            Force = 150, CarrierSpeed = 28, ScanRange = 4.2f, DamageThreshold = 10, DamageScale = .02f, OneTalismanPerWeapon = true,
-            Sense = 120,
-            Vein = new V(0, 2.5f, 0), VeinRadius = 4, VeinTicks = 90 * 60,
-        };
+            if (version == Draft02.Version) return Draft02;
+            if (version == "0.2-draft.11" || version == "0.2-draft.10") return Draft(version, 0);     // 10 is 11 without fields
+            return version == V01c.Version ? V01c : null;
+        }
+
+        static Laws Draft(string version, float steer)
+        {
+            return new Laws
+            {
+                Version = version,
+                Center = new V(0, 9, 0), Half = new V(18, 9, 18),
+                Pillars = Ring(8, 16.9f, .6f, 6.4f, 2.6f, 2, 5),
+                MatchTicks = 180 * 60,
+                PilotRadius = .32f, PilotHalfHeight = .58f, PilotWallBounce = 1,
+                PilotSpeed = 7.5f, PilotAcceleration = 13, PilotDrag = 13 / 7.5f,
+                Qi = 3000, QiRegen = 200, QiRate = 1000,
+                Force = 150, CarrierSpeed = 28, ScanRange = 4.2f, DamageThreshold = 10, DamageScale = .02f, OneTalismanPerWeapon = true,
+                Sense = 120, SteerMost = steer,
+                Vein = new V(0, 2.5f, 0), VeinRadius = 4, VeinTicks = 90 * 60,
+            };
+        }
 
         // Matches the stage model: pillars stand half a step off the axes, and some are broken.
         static Pillar[] Ring(int count, float distance, float radius, float height, float brokenHeight, params int[] broken)

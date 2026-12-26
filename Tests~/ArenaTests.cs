@@ -106,6 +106,34 @@ static class ArenaTests
         return w;
     }
 
+    static void Steering()
+    {
+        const string Side = "mindsea/2\np num 1000\nf scale up p\npush f", Back = "mindsea/2\np num -1000\nf scale aim p\npush f";
+        // One step of the technique on a weapon that flies along Z, and what it did to its velocity.
+        V Change(Material material, string script, float speed, Laws laws)
+        {
+            var sword = new[] { new Weapon(material, script) };
+            var w = new Arena(laws, new Loadout("a", sword), new Loadout("b", new[] { new Weapon(Material.LightSword, Still) }));
+            w.B[0].P = new V(0, 5, -6);
+            w.B[1].P = new V(0, 5, 6);
+            w.B[2].P = new V(3, 5, -6);
+            w.B[3].P = new V(-3, 5, 6);
+            w.B[2].Velocity = V.UnitZ * speed;
+            w.Step(new InputFrame { Aim = V.UnitZ }, default);
+            return w.B[2].Velocity - V.UnitZ * speed;
+        }
+        float most = L.SteerMost * Arena.Dt;
+        foreach (Material m in new[] { Material.HeavySword, Material.Stone })
+        {
+            Test(Math.Abs(Change(m, Side, 15, L).Y - most) < 1e-3f, "a rushing " + m.Id + " is hard to steer");
+            Test(Change(m, Side, L.SteerFrom - .1f, L).Y > 1.5f * most, "a slow " + m.Id + " turns freely");
+            Test(Change(m, Back, 15, L).Z < -1.5f * most, "a rushing " + m.Id + " can still brake");
+        }
+        Test(Change(Material.LightSword, Side, 15, L).Y > 4 * most, "a light sword turns at any speed");
+        Laws old = Laws.Find("0.2-draft.11");
+        Test(old.SteerMost == 0 && Change(Material.HeavySword, Side, 15, old).Y > 1.5f * most && Laws.Find(L.Version) == L && Laws.Find("0.1b") == null, "a recorded battle finds the laws it was fought under");
+    }
+
     static void Fields()
     {
         const string Slow = "mindsea/2\np num -20\nf scale vel p\npush f", Up = "mindsea/2\np num 500\nf scale up p\npush f";
@@ -478,6 +506,7 @@ static class ArenaTests
         Spells();
         Talismans();
         Fields();
+        Steering();
         bool rejected = false;
         try { Mind.Compile("mindsea/1\npush stick"); } catch (FormatException) { rejected = true; }
         Test(rejected, "mindsea/1 does not know the stick");

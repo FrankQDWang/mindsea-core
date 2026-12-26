@@ -31,6 +31,8 @@ world.Step(inputA, inputB);             // 每 1/60 秒一次，直到 world.Fin
 | `world.Events[0..EventCount]` | 本步事件：`Cast` 凝聚、`Burst` 炸开、`Talisman` 符咒触发、`Field` 放下一个场（这时还没生效，`Point` 是球心，`Strength` 是半径，`Body` 是施法者）。含所属方 `Side`、物体 `Body`、符咒序号 `Index`（从 0 起）、位置 `Point`、方向 `Direction`、强度 `Strength`（m/s） |
 | `world.Laws` | 场地尺寸、石柱、上限 |
 
+`Laws.Find(version)` 返回录像当时的规则：现行版本、`0.2-draft.11`、`0.2-draft.10` 和 `0.1c`，别的返回 `null`。重放旧录像时用它，不要用 `Laws.Draft02`。
+
 `InputFrame`：`Aim` 瞄准方向，`Move` 移动（世界坐标，长度不超过 1），`Held` 和 `Alt` 主副键，`Focus` 把按键只发给某个兵器槽位。`Cast` 是施法键的按住状态，引擎自己判断按下的瞬间。灵团和场共用这个键。
 
 `AgentPilot.Read(world, side, hold, reaction)` 返回 Agent 的 `InputFrame`：瞄准对手、按住主键、灵力充足时施法。带的是场时，身边的场等有兵器冲过来才放，准星那边的场在对手 12 m 以内时放。`hold` 是按住主键的时间比例，默认 1，调低就是更容易的对手。`reaction` 是 `new AgentPilot.Reaction { Delay = .25f }`，每方一个，让施法键晚这么多秒按下，像真人一样；不传就是立刻按。

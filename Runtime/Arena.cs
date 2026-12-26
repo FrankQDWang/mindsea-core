@@ -500,12 +500,22 @@ namespace Mindsea
             return price + Work(B[side], recoil);
         }
 
+        /// <summary>What is left of a push on a weapon that is too heavy and too fast to be steered freely.</summary>
+        V Steer(Body b, V j)
+        {
+            if (Laws.SteerMost <= 0 || b == null || b.Material == null || b.Mass < Laws.HeavyMass) return j;
+            float speed = b.Velocity.Length();
+            if (speed <= Laws.SteerFrom) return j;
+            V ahead = b.Velocity / speed, along = ahead * V.Dot(j, ahead);
+            return along + Cap(j - along, Laws.SteerMost * b.Mass * Dt);
+        }
+
         void Act(int side, InputFrame frame)
         {
             float wanted = 0;
             for (int k = side + 2; k < B.Length; k += 2) wanted += request[k].Length();
             float share = Laws.Force / Math.Max(Laws.Force, wanted);
-            for (int k = side + 2; k < B.Length; k += 2) impulse[k] = request[k] * (Dt * share);
+            for (int k = side + 2; k < B.Length; k += 2) impulse[k] = Steer(B[k], request[k] * (Dt * share));
 
             float flow = Laws.QiRate * Dt;
             float budget = Math.Min(Qi[side], flow);
